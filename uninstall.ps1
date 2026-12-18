@@ -13,11 +13,12 @@ if (-not $spicetify -and (Test-Path "$env:LOCALAPPDATA\spicetify\spicetify.exe")
 if ($spicetify) {
   $userData = (& $spicetify path userdata 2>$null | Select-Object -Last 1).Trim()
   & $spicetify config extensions gamer-lyrics.js- | Out-Null
-  if ($userData) { Remove-Item (Join-Path $userData "Extensions\gamer-lyrics.js") -ErrorAction SilentlyContinue }
+  & $spicetify config extensions gamer-lyrics-spicy.js- | Out-Null
+  if ($userData) { Remove-Item (Join-Path $userData "Extensions\gamer-lyrics.js"), (Join-Path $userData "Extensions\gamer-lyrics-spicy.js") -ErrorAction SilentlyContinue }
   & $spicetify apply | Out-Null
 }
 Start-Sleep -Milliseconds 500
 Remove-Item $Dir -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $env:APPDATA "GamerLyrics") -Recurse -Force -ErrorAction SilentlyContinue
-Write-Host "  Gamer Lyrics removed. Spicetify itself is left installed." -ForegroundColor Green
+Write-Host "  Gamer Lyrics removed. Spicetify is left installed (the Spicy Lyrics we added is removed)." -ForegroundColor Green
 }

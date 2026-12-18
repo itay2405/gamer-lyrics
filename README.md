@@ -28,7 +28,7 @@ irm https://github.com/itay2405/gamer-lyrics/releases/latest/download/install.ps
 
 3. Play a song. The lyrics fade in. 🎤
 
-That's it. The installer sets up [Spicetify](https://spicetify.app) if you don't have it (it asks first), adds the extension to Spotify, installs the app, and starts it with Windows. Nothing needs admin rights.
+That's it. The installer installs [Spicetify](https://spicetify.app), or updates it if you already have it. It adds [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) for word-by-word timing, unless you already have it from the Marketplace. Then it adds the extension to Spotify, installs the app, and starts it with Windows. Nothing needs admin rights. The first time Spicy Lyrics runs, accept its terms in the dialog Spotify shows.
 
 > **Games:** play in **borderless / windowed fullscreen**. Exclusive fullscreen hides every overlay, from Discord's to this one. Most games call it *Borderless*, *Windowed Fullscreen* or *Fullscreen (Windowed)*.
 

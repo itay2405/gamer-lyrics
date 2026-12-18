@@ -37,18 +37,25 @@ function Find-Spicetify {
   $p = Join-Path $env:LOCALAPPDATA "spicetify\spicetify.exe"
   if (Test-Path $p) { return $p }
 }
-$spicetify = Find-Spicetify
-if (-not $spicetify) {
-  Warn "Spicetify isn't installed. Gamer Lyrics needs it to read lyrics from Spotify."
-  $a = Read-Host "     Install Spicetify now? (official installer from spicetify.app) [Y/n]"
-  if ($a -match '^[nN]') { Fail "Spicetify is required. See https://spicetify.app" }
-  Invoke-RestMethod "https://raw.githubusercontent.com/spicetify/cli/main/install.ps1" | Invoke-Expression
-  $spicetify = Find-Spicetify
-  if (-not $spicetify) { Fail "Spicetify install didn't finish. Install it from https://spicetify.app and run this again." }
-}
-Ok "Spicetify found"
 # native tools may write to stderr; under 'Stop' PowerShell 5.1 would treat that as fatal
 function Spice { $ErrorActionPreference = 'Continue'; & $spicetify @args 2>&1 | ForEach-Object { "$_" } }
+$spicetify = Find-Spicetify
+if (-not $spicetify) {
+  Step "Installing Spicetify (official installer from spicetify.app)"
+  # Gamer Lyrics loads Spicy Lyrics itself, so skip the installer's "also install Marketplace?" question
+  $script = (Invoke-WebRequest "https://raw.githubusercontent.com/spicetify/cli/main/install.ps1" -UseBasicParsing).Content
+  $script = $script -replace '(?s)#region Marketplace.*?#endregion Marketplace', ''
+  & ([ScriptBlock]::Create($script))
+  $env:PATH = [Environment]::GetEnvironmentVariable("PATH", "User") + ";" + $env:PATH
+  $spicetify = Find-Spicetify
+  if (-not $spicetify) { Fail "Spicetify install didn't finish. Install it from https://spicetify.app and run this again." }
+  Ok "Spicetify installed"
+} else {
+  Step "Updating Spicetify"
+  $out = Spice upgrade   # newer Spotify versions often need a newer Spicetify
+  if ($LASTEXITCODE -ne 0) { Warn "Couldn't update Spicetify (continuing with $((Spice -v | Select-Object -Last 1)))" }
+  Ok "Spicetify up to date ($((Spice -v | Select-Object -Last 1)))"
+}
 
 # 3. Stop a running copy, download, unpack
 Get-Process GamerLyrics -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -74,8 +81,17 @@ if (-not $userData -or -not (Test-Path $userData)) { $userData = Join-Path $env:
 New-Item -ItemType Directory (Join-Path $userData "Extensions") -Force | Out-Null
 Copy-Item (Join-Path $Dir "gamer-lyrics.js") (Join-Path $userData "Extensions\gamer-lyrics.js") -Force
 $ini = Join-Path $userData "config-xpui.ini"
-$listed = (Test-Path $ini) -and ((Get-Content $ini -Raw) -match '(?m)^\s*extensions\s*=.*gamer-lyrics\.js')
-if (-not $listed) { Spice config extensions gamer-lyrics.js | Out-Null }
+$extLine = if (Test-Path $ini) { ((Get-Content $ini) -match '^\s*extensions\s*=') -join "" } else { "" }
+if ($extLine -notmatch '(=|\|)\s*gamer-lyrics\.js') { Spice config extensions gamer-lyrics.js | Out-Null }
+
+# Spicy Lyrics: its word-timed lyrics drive the karaoke. The loader skips itself when the Marketplace already
+# loads Spicy, so only a manual spicy-lyrics.mjs install means "leave it alone" here.
+if ($extLine -match 'spicy-lyrics\.mjs') { Ok "Spicy Lyrics already installed" }
+else {
+  Copy-Item (Join-Path $Dir "gamer-lyrics-spicy.js") (Join-Path $userData "Extensions\gamer-lyrics-spicy.js") -Force
+  if ($extLine -notmatch 'gamer-lyrics-spicy\.js') { Spice config extensions gamer-lyrics-spicy.js | Out-Null }
+  Ok "Spicy Lyrics added (word-by-word timing)"
+}
 Spice config expose_apis 1 | Out-Null
 
 Step "Applying Spicetify (Spotify will restart)"
@@ -84,6 +100,9 @@ $out = if ($backedUp) { Spice apply } else { Spice backup apply }
 if ($LASTEXITCODE -ne 0 -or ($out -join "`n") -match 'error') {
   # Usually: Spotify updated since the last backup
   $out = Spice backup apply
+  if ($LASTEXITCODE -ne 0 -or ($out -join "`n") -match 'error') {
+    $out = Spice restore backup apply   # stale backup from an older Spotify
+  }
   if ($LASTEXITCODE -ne 0 -or ($out -join "`n") -match 'error') {
     $out | ForEach-Object { Write-Host "     $_" -ForegroundColor DarkGray }
     Fail "Spicetify couldn't apply. Run 'spicetify restore backup apply' in a terminal, then run this installer again."
@@ -101,6 +120,7 @@ Ok "Starts with Windows (turn off in Settings > Behavior)"
 
 Write-Host ""
 Write-Host "  Done! Play a song in Spotify and the lyrics fade in on your main screen." -ForegroundColor White
+Write-Host "  First time with Spicy Lyrics? Accept its terms in the dialog Spotify shows. That turns on word timing." -ForegroundColor Gray
 Write-Host "  Double-click the Gamer Lyrics tray icon for settings   |   Ctrl+Alt+L  show/hide" -ForegroundColor Gray
 Write-Host "  Games must run in borderless/windowed mode (exclusive fullscreen hides overlays)." -ForegroundColor DarkGray
 Write-Host ""

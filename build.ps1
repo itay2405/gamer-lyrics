@@ -16,7 +16,7 @@ Get-Content "$t/selftest.txt" -Encoding UTF8 | Where-Object { $_ -match "FAIL|PA
 if ($p.ExitCode) { throw "self-test failed (see $t\selftest.txt)" }
 
 New-Item -ItemType Directory dist/pkg -Force | Out-Null
-Copy-Item build/app/GamerLyrics.exe, build/app/GamerLyrics.exe.config, extension/gamer-lyrics.js, LICENSE dist/pkg
+Copy-Item build/app/GamerLyrics.exe, build/app/GamerLyrics.exe.config, extension/gamer-lyrics.js, extension/gamer-lyrics-spicy.js, LICENSE dist/pkg
 Compress-Archive dist/pkg/* dist/GamerLyrics.zip -Force
 Copy-Item install.ps1, uninstall.ps1 dist
 Remove-Item dist/pkg -Recurse
