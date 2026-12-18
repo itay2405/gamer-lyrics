@@ -287,11 +287,8 @@
             <StackPanel x:Name="SecKaraoke" Visibility="Collapsed">
               <TextBlock Style="{StaticResource Section}" Text="Highlight"/>
               <Border Style="{StaticResource Group}"><StackPanel Style="{StaticResource Rows}">
-                <local:Row Title="Light up words as they're sung" Hint="Follows Spicy Lyrics' word timing when the song has it.">
+                <local:Row Title="Light up words as they're sung" Hint="Follows Spicy Lyrics' word timing. Songs with only line timing light up a line at a time, like Spotify.">
                   <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Karaoke}"/>
-                </local:Row>
-                <local:Row Title="Guess word timing for line-synced songs" Hint="Off: those lines fill top to bottom, like Spicy Lyrics. On: words light up at a guessed pace, which is often wrong." IsEnabled="{Binding Karaoke}">
-                  <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding KaraokeEstimate}"/>
                 </local:Row>
                 <local:Row Title="Words not sung yet" Hint="How bright the rest of the line is before you reach it.">
                   <StackPanel Style="{StaticResource SliderRow}">

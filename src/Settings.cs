@@ -46,7 +46,6 @@ namespace GamerLyrics
 
         // ---- lyrics ----
         public bool Karaoke { get => Get(true); set => Set(value); }                // word-by-word highlight when the lyrics have word timing
-        public bool KaraokeEstimate { get => Get(false); set => Set(value); }      // guessed word sweep for line-synced lyrics (off: the line fills, as Spicy)
         public double Unsung { get => Get(0.4); set => Set(Math.Round(Clamp(value, 0.1, 0.9), 2)); } // brightness of not-yet-sung words
         public bool WordRise { get => Get(true); set => Set(value); }                  // sung words lift slightly
         public bool WordGlow { get => Get(true); set => Set(value); }                  // the word being sung glows
@@ -170,8 +169,6 @@ namespace GamerLyrics
                     if (s.Weight == "SemiBold") s.Weight = "Bold";
                     if (Math.Abs(s.NextSize - 0.58) < 0.001) s.NextSize = 0.95;
                 }
-                // guessed word timing lit the wrong words on line-synced songs: back to off for everyone once
-                if (!(raw.TryGetValue(nameof(Schema), out var sc5) && Convert.ToInt32(sc5) >= 5)) s.KaraokeEstimate = false;
                 s.Schema = 5;
             }
             catch { } // missing or corrupt file -> defaults

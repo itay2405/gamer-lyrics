@@ -170,7 +170,7 @@ function pickLrclib(results, durSec) {
   const synced = (results || []).filter(x => x?.syncedLyrics);
   if (!durSec) return synced[0] || null;
   const best = synced.reduce((a, x) => !a || Math.abs(x.duration - durSec) < Math.abs(a.duration - durSec) ? x : a, null);
-  return best && Math.abs(best.duration - durSec) <= 8 ? best : null;
+  return best && Math.abs(best.duration - durSec) <= 2 ? best : null; // another cut of the song means other timing
 }
 
 /** Google's response for a batch -> translated lines (null if the line count doesn't line up). */

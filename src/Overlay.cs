@@ -65,7 +65,7 @@ namespace GamerLyrics
         Line shownNext;
         Song shownSong; int shownSettings = -1, settingsVersion;
         readonly List<(KaraokeText text, bool sweep)> karaoke = new List<(KaraokeText, bool)>();
-        string osd = ""; DateTime osdUntil, infoUntil;
+        string osd = ""; DateTime osdUntil; internal DateTime infoUntil;
         bool fullscreenOk = true, spotifyFront; int ticks;
         IntPtr hwnd;
 
@@ -208,7 +208,7 @@ namespace GamerLyrics
         /// <summary>Heartbeat from Spotify. Returns the lyrics revision we now hold.</summary>
         public int Receive(Beat b)
         {
-            bool newTrack = b.track != Song.track;
+            bool newTrack = b.track != Song.track, wasLoading = Song.source == "loading";
             if (b.song != null && b.song.track == b.track)
             {
                 bool colorChanged = b.song.color != Song.color;
@@ -218,6 +218,7 @@ namespace GamerLyrics
             }
             else if (newTrack) { Song = new Song { track = b.track, source = "loading" }; Rev = -1; shown = null; SongChanged?.Invoke(); }
             if (newTrack && b.track != "") infoUntil = DateTime.Now.AddSeconds(5);
+            else if (Unavailable && wasLoading) infoUntil = DateTime.Now.AddSeconds(5); // the "unavailable" notice gets its own few seconds
             if (b.spicy != "") Spicy = b.spicy;
             Duration = b.dur;
             Clock.Report(b.track, b.pos, b.playing);
@@ -300,7 +301,7 @@ namespace GamerLyrics
             // ---- song info / messages ----
             string top = "";
             if (now < osdUntil) top = osd;
-            else if (s.Enabled && Connected && (Clock.Playing || !s.HideWhenPaused || Preview) && Song.track != "" && (s.SongInfo == "always" || now < infoUntil || Preview)) top = SongLine(now < infoUntil, Song);
+            else if (s.Enabled && Connected && (Clock.Playing || !s.HideWhenPaused || Preview) && Song.track != "" && (Unavailable ? now < infoUntil || Preview : s.SongInfo == "always" || now < infoUntil || Preview)) top = SongLine(now < infoUntil, Song);
             SetText(info, top);
             hint.Visibility = Dragging ? Visibility.Visible : Visibility.Collapsed;
 
@@ -322,6 +323,9 @@ namespace GamerLyrics
             if (timer.Interval != want) timer.Interval = want;
         }
 
+        /// <summary>No timed lyrics anywhere: a short notice, then the overlay stays hidden for this song.</summary>
+        bool Unavailable => Song.lines.Count == 0 && Song.source != "loading";
+
         double Position() => TestPos ?? Clock.Now + s.OffsetFor(Song.track);
 
         bool animating;
@@ -339,7 +343,7 @@ namespace GamerLyrics
             string line = parts.Count > 0 ? "♫  " + string.Join("  ·  ", parts) : "";
             if (justChanged)
             {
-                string note = song.source == "none" ? "no synced lyrics" : song.source == "unsynced" ? "lyrics aren't synced" : "";
+                string note = Unavailable ? "lyrics unavailable for this song" : "";
                 if (note != "") line = (line == "" ? "♫  " : line + "  —  ") + note;
             }
             return line;
@@ -364,7 +368,7 @@ namespace GamerLyrics
                 var align = duet ? AgentAlign(l.agent) : AlignOf(s.Align);
                 var block = new StackPanel { Margin = new Thickness(0, active.Children.Count > 0 ? Fs * 0.25 * ls : 0, 0, 0) };
                 bool timed = l.words != null;
-                bool sweep = s.Karaoke && (timed || s.KaraokeEstimate);
+                bool sweep = s.Karaoke && timed; // line timing only: the line lights as a whole, never guessed words
                 bool rom = s.Romanize != "off" && l.roman != "";
                 bool tr = s.Translate != "off" && l.trans != "";
 
@@ -373,19 +377,19 @@ namespace GamerLyrics
                 else if (rom && s.Romanize == "replace") mainWords = Engine.Spread(l.roman, l, true);
                 else mainWords = timed ? l.words : Engine.Spread(l.text, l, true);
 
-                var main = Karaoke(mainWords, Fs, weight, family, color, align, sweep, 1, !sweep && s.Karaoke ? l : null);
+                var main = Karaoke(mainWords, Fs, weight, family, color, align, sweep && mainWords == l.words, 1); // romanized/translated text has no word times of its own
                 block.Children.Add(main);
                 if (s.BackgroundVocals && l.bg != null)
                 {
                     var bgLine = new Line { t = l.bg.t, e = l.bg.e, words = l.bg.words };
                     var words = rom && s.Romanize == "replace" && l.bg.roman != "" ? Engine.Spread(l.bg.roman, bgLine, true)
                         : l.bg.words ?? Engine.Spread(l.bg.text, bgLine, true);
-                    var bg = Karaoke(words, Math.Round(Fs * extra * 1.05), FontWeights.Normal, family, color, align, sweep, 0.8);
+                    var bg = Karaoke(words, Math.Round(Fs * extra * 1.05), FontWeights.Normal, family, color, align, sweep && words == l.bg.words, 0.8);
                     bg.FontStyle = FontStyles.Italic;
                     block.Children.Add(bg);
                 }
                 bool romBelow = rom && (s.Romanize == "below" || (s.Romanize == "replace" && tr && s.Translate == "replace"));
-                if (romBelow) block.Children.Add(Karaoke(Engine.Spread(l.roman, l, true), Math.Round(Fs * extra), FontWeights.Normal, family, color, align, sweep, 0.85));
+                if (romBelow) block.Children.Add(Karaoke(Engine.Spread(l.roman, l, true), Math.Round(Fs * extra), FontWeights.Normal, family, color, align, false, 0.85));
                 if (tr && s.Translate == "below")
                 {
                     var t = new TextBlock { Text = l.trans, FontSize = Math.Round(Fs * extra * 0.95), FontFamily = family, FontStyle = FontStyles.Italic,
@@ -400,11 +404,10 @@ namespace GamerLyrics
             }
         }
 
-        KaraokeText Karaoke(IList<Word> words, double size, FontWeight weight, FontFamily family, Color color, TextAlignment align, bool sweep, double opacity, Line fill = null)
+        KaraokeText Karaoke(IList<Word> words, double size, FontWeight weight, FontFamily family, Color color, TextAlignment align, bool sweep, double opacity)
         {
             var k = new KaraokeText { FontSize = size, FontWeight = weight, FontFamily = family, Opacity = opacity, TextAlignment = align,
-                Rise = s.WordRise, Glows = s.WordGlow, Swell = s.WordSwell, LetterByLetter = s.LetterKaraoke && opacity >= 1, // backing vocals aren't split (as Spicy)
-                Fill = fill }; // line timing only: the line fills top to bottom, no guessing at words
+                Rise = s.WordRise, Glows = s.WordGlow, Swell = s.WordSwell, LetterByLetter = s.LetterKaraoke && opacity >= 1 }; // backing vocals aren't split (as Spicy)
             k.SetWords(words, color, s.Unsung);
             if (k.FlowDirection == FlowDirection.RightToLeft && align != TextAlignment.Center) // alignment is mirrored under RTL
                 k.TextAlignment = align == TextAlignment.Left ? TextAlignment.Right : TextAlignment.Left;

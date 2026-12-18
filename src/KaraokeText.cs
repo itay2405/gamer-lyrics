@@ -41,7 +41,6 @@ namespace GamerLyrics
         public readonly List<Part> Parts = new List<Part>();
 
         public bool Rise = true, Glows = true, Swell = true, LetterByLetter = true; // motion (settings > Karaoke)
-        public Line Fill; // set for line-synced lyrics: the whole line fills top to bottom over its time, as Spicy does
 
         public KaraokeText() { TextWrapping = TextWrapping.Wrap; }
 
@@ -74,7 +73,7 @@ namespace GamerLyrics
                         double step = (w.e - LetterLeadMs - w.t) / letters.Count; // Spicy: letters finish a little before the word
                         for (int i = 0; i < letters.Count; i++)
                         {
-                            var u = MakeUnit(letters[i], color, dim, rtl, Fill != null, w.t + i * step, w.t + (i + 1) * step, w.e, true);
+                            var u = MakeUnit(letters[i], color, dim, rtl, w.t + i * step, w.t + (i + 1) * step, w.e, true);
                             p.Units.Add(u);
                             holder.Inlines.Add(new InlineUIContainer(u.Text) { BaselineAlignment = BaselineAlignment.Baseline });
                         }
@@ -82,7 +81,7 @@ namespace GamerLyrics
                     }
                     else
                     {
-                        var u = MakeUnit(word, color, dim, rtl, Fill != null, w.t, w.e, w.e, false);
+                        var u = MakeUnit(word, color, dim, rtl, w.t, w.e, w.e, false);
                         p.Units.Add(u);
                         el = u.Text;
                     }
@@ -97,11 +96,11 @@ namespace GamerLyrics
             }
         }
 
-        static Unit MakeUnit(string text, Color color, Color dim, bool rtl, bool down, double t, double e, double glowEnd, bool letter)
+        static Unit MakeUnit(string text, Color color, Color dim, bool rtl, double t, double e, double glowEnd, bool letter)
         {
             var a = new GradientStop(color, 0); var b = new GradientStop(dim, 0);
             var brush = new LinearGradientBrush(new GradientStopCollection { new GradientStop(color, 0), a, b, new GradientStop(dim, 1) },
-                down ? new Point(0, 0) : new Point(rtl ? 1 : 0, 0), down ? new Point(0, 1) : new Point(rtl ? 0 : 1, 0)); // sweeps follow the reading direction
+                new Point(rtl ? 1 : 0, 0), new Point(rtl ? 0 : 1, 0)); // sweeps follow the reading direction
             var u = new Unit
             {
                 T = t, E = e, GlowEnd = glowEnd, Letter = letter, A = a, B = b, Lift = new TranslateTransform(), Grow = new ScaleTransform(),
@@ -119,18 +118,16 @@ namespace GamerLyrics
         static readonly double[,] LetterY = { { 0, 1 / 100.0 }, { 0.9, -1 / 56.0 }, { 1, 0 } };
         static readonly double[,] GlowCurve = { { 0, 0 }, { 0.15, 1 }, { 0.6, 1 }, { 1, 0 } };
 
-        /// <summary>sweep = word-by-word; otherwise the whole line is lit once it starts.</summary>
+        /// <summary>sweep = word-by-word; otherwise the whole line is lit once it starts (Spotify's line-synced look).</summary>
         public void Update(double pos, bool sweep)
         {
             bool lineLit = Parts.Count > 0 && pos >= Parts[0].W.t - Engine.LeadMs;
-            double fill = Fill == null ? 0 : Fill.e <= Fill.t ? (pos >= Fill.t ? 1 : 0) : Clamp((pos - Fill.t) / (Fill.e - Fill.t));
             foreach (var p in Parts)
                 foreach (var u in p.Units)
                 {
                     if (!sweep)
                     {
-                        if (Fill != null) { u.A.Offset = Clamp(fill * (1 + Edge) - Edge); u.B.Offset = Clamp(fill * (1 + Edge)); }
-                        else u.A.Offset = u.B.Offset = lineLit ? 1 : 0;
+                        u.A.Offset = u.B.Offset = lineLit ? 1 : 0;
                         u.Lift.Y = 0; u.Grow.ScaleX = u.Grow.ScaleY = 1; u.Text.Effect = null;
                         continue;
                     }

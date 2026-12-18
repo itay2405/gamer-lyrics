@@ -55,7 +55,7 @@ namespace GamerLyrics
 
                 // ---- settings ----
                 var s = Settings.Load(path);
-                Check(s.Opacity == 0.3 && s.PosY == 0.5 && s.Enabled && s.ShowTitle && s.ShowArtist && s.Karaoke && !s.KaraokeEstimate && !s.ShowPrevious, "missing file -> defaults");
+                Check(s.Opacity == 0.3 && s.PosY == 0.5 && s.Enabled && s.ShowTitle && s.ShowArtist && s.Karaoke && !s.ShowPrevious, "missing file -> defaults");
                 s.Opacity = 0.6; s.Romanize = "below"; s.Translate = "replace"; s.Font = "Georgia";
                 var r = Settings.Load(path);
                 Check(r.Opacity == 0.6 && r.Romanize == "below" && r.Translate == "replace" && r.Font == "Georgia", "save/load round trip (romanize and translate are separate)");
@@ -72,10 +72,6 @@ namespace GamerLyrics
                 File.WriteAllText(path, "{\"Effect\":\"Outline\",\"ShowNext\":false,\"Schema\":2}");
                 var fx = Settings.Load(path);
                 Check(fx.Outline && !fx.Shadow && !fx.Glow && fx.NextLines == 0, "1.1 single effect and next-line switch migrate");
-                File.WriteAllText(path, "{\"KaraokeEstimate\":true,\"Schema\":4}");
-                Check(!Settings.Load(path).KaraokeEstimate, "guessed word timing goes back to off once");
-                File.WriteAllText(path, "{\"KaraokeEstimate\":true,\"Schema\":5}");
-                Check(Settings.Load(path).KaraokeEstimate, "guessed word timing turned on after that stays on");
                 File.Delete(path);
                 s = Settings.Load(path);
                 s.NudgeOffset("t1", 100); s.NudgeOffset("t1", 100); s.NudgeOffset("t2", -100);
@@ -218,14 +214,18 @@ namespace GamerLyrics
                 s.LetterKaraoke = false; o.Tick();
                 Check(!((KaraokeText)Blocks(o).Last().Children[0]).Parts[0].Letters, "letter mode can be turned off");
                 s.LetterKaraoke = true;
-                // line timing only: no guessed words, the line fills top to bottom (Spicy)
+                // line timing only: no guessed words, the line lights as a whole when it starts (Spotify)
                 var lt = Song(Ln(0, 4000, "v1", "only line timing here"), Ln(1000, 2000, "v2", "x"), Ln(4000, 5000, "v1", "and more"), Ln(5000, 6000, "v1", "of it"), Ln(6000, 7000, "v1", "still me"), Ln(7000, 8000, "v1", "the end")); lt.track = "lt";
                 Check(!lt.IsDuet, "one short line by a second voice isn't a duet");
                 o.Receive(new Beat { track = "lt", rev = 1, playing = true, song = lt }); o.TestPos = 2400; o.Tick();
                 var lk = (KaraokeText)Blocks(o)[0].Children[0];
                 Check(lk.TextAlignment == TextAlignment.Center, "a mostly-solo song stays centered");
-                Check(lk.Parts.All(p => Math.Abs(p.B.Offset - lk.Parts[0].B.Offset) < 1e-9) && lk.Parts[0].B.Offset > 0.5 && lk.Parts[0].B.Offset < 0.9
-                    && ((LinearGradientBrush)lk.Parts[0].Text.Foreground).EndPoint.Y == 1, "line-synced line fills top to bottom, all words together");
+                Check(lk.Parts.SelectMany(p => p.Units).All(u => u.A.Offset == 1 && u.B.Offset == 1), "line-synced line is fully lit once it starts, all words together");
+                // no timing anywhere: a short notice, then nothing for this song
+                o.Receive(new Beat { track = "nolyrics", rev = 1, playing = true, song = new Song { track = "nolyrics", title = "Quiet", source = "none" } }); o.Tick();
+                Check(o.Showing && ActiveText(o) == "" && o.info.Text.Contains("unavailable"), "song without timed lyrics says so");
+                o.infoUntil = DateTime.Now.AddSeconds(-1); o.Tick();
+                Check(!o.Showing, "...then the overlay hides for that song");
                 var syl = new KaraokeText(); syl.SetWords(new List<Word> { W(0, 300, "good"), W(300, 600, "byes "), W(600, 900, "now") }, Colors.White, 0.5);
                 Check(syl.Parts[0].Text.RenderTransformOrigin.X == 1 && syl.Parts[1].Text.RenderTransformOrigin.X == 0 && syl.Parts[2].Text.RenderTransformOrigin.X == 0.5,
                     "syllables of one word shrink toward each other (no gap inside the word)");
@@ -295,7 +295,7 @@ namespace GamerLyrics
                 s.ResetToDefaults();
 
                 // README pictures: real overlay renders, brighter than the faded default so they read on a web page
-                o.Osd(""); s.Opacity = 0.95; s.KaraokeEstimate = true; s.Romanize = "below"; s.Translate = "below"; o.TestPos = 2600; o.Tick();
+                o.Osd(""); s.Opacity = 0.95; s.Romanize = "below"; s.Translate = "below"; o.TestPos = 2600; o.Tick();
                 File.WriteAllBytes(Path.Combine(dir, "readme-languages.png"), o.Snapshot());
                 s.Romanize = "off"; s.Translate = "off";
                 o.Receive(new Beat { track = "duet", rev = 1, playing = true, song = duet }); o.TestPos = 2500; o.Tick();
