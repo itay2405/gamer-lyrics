@@ -1,7 +1,7 @@
 // Gamer Lyrics — Spicetify extension. https://github.com/itay2405/gamer-lyrics
 // Finds the best lyrics for the current song (word-synced when available), adds romanization and
 // translation, and streams them to the Gamer Lyrics overlay app (GamerLyrics.exe) on this PC.
-const GL_VERSION = "1.1.0";
+const GL_VERSION = "1.1.1";
 
 // ============================================================================
 // Pure helpers (unit-tested in extension/test.js)
@@ -314,6 +314,12 @@ else (function gamerLyrics() {
     }
     return null;
   }
+  const waiters = []; // sleep() is woken by the heartbeat: plain page timers crawl once Spotify sits behind a game
+  const sleep = ms => new Promise(r => waiters.push([Date.now() + ms, r]));
+  let sidebarOurs = false; // we opened Spotify's Now Playing sidebar (and close it again)
+  const closeSidebar = () => { if (sidebarOurs) { npvButton("Hide Now Playing view")?.click(); sidebarOurs = false; } };
+  const npvButton = label => document.querySelector(`button[aria-label="${label}"]`);
+  const spicyHas = async id => { try { return !!(await (await caches.open(SPICY_CACHE)).match("/" + id)); } catch { return true; } }; // "no lyrics" answers are cached too
   async function spicy(id) { // what Spicy Lyrics (if installed) already loaded for this track: real word timing for most songs
     try {
       if (!window.caches || !(await caches.has(SPICY_CACHE))) return null;
@@ -388,6 +394,7 @@ else (function gamerLyrics() {
 
   async function load() {
     const item = player()?.item, uri = item?.uri, m = item?.metadata || {};
+    closeSidebar(); // reopened below if the new song needs it too
     const s = song = { uri, lines: [], source: "loading", timing: "none", title: m.title || item?.name || "",
       artist: m.artist_name || item?.artists?.[0]?.name || "", album: m.album_title || "", color: null, image: imageUrl(item), rev: ++rev };
     if (uri?.startsWith("spotify:local:")) { // your own files: LRCLIB by title and artist
@@ -406,12 +413,22 @@ else (function gamerLyrics() {
     const cached = await spicy(id);
     if (s !== song) return;
     if (cached?.timing === "word") return use(cached);
-    // Spicy Lyrics fetches on song change too: take its word timing when it lands, unless ours already has it
+    // Spicy Lyrics fetches on song change, but only while its lyrics are on screen (its page or the Now Playing
+    // sidebar card): with both closed, briefly open the sidebar so it loads this song, then close it again
     (async () => {
-      for (let i = 0; i < 40 && s === song && s.timing !== "word"; i++) {
-        await new Promise(r => setTimeout(r, i < 20 ? 500 : 1500)); // ~40 s: slow networks, Spicy still loading
-        const sp = await spicy(id);
-        if (sp && s === song && (sp.timing === "word" || !s.lines.length) && s.timing !== "word") return use(sp);
+      try {
+        for (let i = 0; i < 60 && s === song && s.timing !== "word"; i++) {
+          await sleep(i < 20 ? 500 : 1500); // ~70 s: Spicy's API sometimes takes 25 s+
+          const sp = await spicy(id);
+          if (sp && s === song && (sp.timing === "word" || !s.lines.length) && s.timing !== "word") return use(sp);
+          const show = npvButton("Show Now Playing view");
+          if (i === 2 && show && !sp && spicyState() === "on" && !document.querySelector(".LyricsContainer .LyricsContent") && !(await spicyHas(id))) {
+            show.click(); sidebarOurs = true;
+          }
+          if (sidebarOurs && await spicyHas(id)) closeSidebar(); // Spicy answered (lyrics or "none"); next pass picks them up
+        }
+      } finally {
+        if (s === song) closeSidebar();
       }
     })();
     const found = (await findLyrics(id, m, trackDuration(item))) || cached;
@@ -443,6 +460,7 @@ else (function gamerLyrics() {
   try { Spicetify.Player.addEventListener("onplaypause", () => setTimeout(beat)); } catch {} // pauses reach the overlay right away
 
   async function beat() {
+    for (let k = waiters.length; k--;) if (waiters[k][0] <= Date.now()) waiters.splice(k, 1)[0][1]();
     if (busy) return;
     busy = true;
     try {
