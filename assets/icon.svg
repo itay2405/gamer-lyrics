@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1D1622"/>
+      <stop offset="1" stop-color="#07060A"/>
+    </linearGradient>
+    <radialGradient id="ember" cx=".5" cy=".62" r=".55">
+      <stop offset="0" stop-color="#B1173B" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#B1173B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#C9C2D3"/>
+    </linearGradient>
+    <linearGradient id="blood" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#E0314F"/>
+      <stop offset="1" stop-color="#7A0F2C"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="60" fill="url(#bg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ember)"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="58.5" fill="none" stroke="#C2183A" stroke-opacity=".55" stroke-width="3"/>
+  <g fill="url(#silver)">
+    <path d="M104 70 L196 48 V80 L104 102 Z"/>
+    <rect x="104" y="70" width="15" height="104" rx="2"/>
+    <rect x="181" y="50" width="15" height="104" rx="2"/>
+    <ellipse cx="89" cy="176" rx="29" ry="22" transform="rotate(-22 89 176)"/>
+    <ellipse cx="166" cy="156" rx="29" ry="22" transform="rotate(-22 166 156)"/>
+  </g>
+  <rect x="58" y="212" width="140" height="11" rx="5.5" fill="url(#blood)"/>
+</svg>

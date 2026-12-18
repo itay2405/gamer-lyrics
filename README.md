@@ -1,0 +1,176 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="Gamer Lyrics — synced Spotify lyrics, faded over your game" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/itay2405/gamer-lyrics/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/itay2405/gamer-lyrics?style=for-the-badge&color=B1173B&labelColor=16111B"></a>
+  <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-B1173B?style=for-the-badge&labelColor=16111B">
+  <img alt="Spotify + Spicetify" src="https://img.shields.io/badge/Spotify-Spicetify-B1173B?style=for-the-badge&labelColor=16111B">
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-B1173B?style=for-the-badge&labelColor=16111B"></a>
+</p>
+
+<p align="center"><b>Sing along without leaving the game.</b><br>
+Gamer Lyrics shows the lyrics of whatever Spotify is playing as a faint, click-through line over your screen.<br>
+It stays on top of your game, never steals a click, and lights up word by word like karaoke.</p>
+
+<p align="center"><img src="docs/karaoke.png" alt="Word-by-word karaoke over a game" width="92%"></p>
+
+---
+
+## ⚡ Install (one line)
+
+1. Install the **Spotify desktop app** from [spotify.com/download](https://www.spotify.com/download/windows/) (the Microsoft Store version can't load extensions).
+2. Press <kbd>Win</kbd>, type **PowerShell**, open it, paste this and press <kbd>Enter</kbd>:
+
+```powershell
+irm https://github.com/itay2405/gamer-lyrics/releases/latest/download/install.ps1 | iex
+```
+
+3. Play a song. The lyrics fade in. 🎤
+
+That's it. The installer sets up [Spicetify](https://spicetify.app) if you don't have it (it asks first), adds the extension to Spotify, installs the app, and starts it with Windows. Nothing needs admin rights.
+
+> **Games:** play in **borderless / windowed fullscreen**. Exclusive fullscreen hides every overlay, from Discord's to this one. Most games call it *Borderless*, *Windowed Fullscreen* or *Fullscreen (Windowed)*.
+
+---
+
+## ✨ What you get
+
+| | |
+|---|---|
+| 🎤 **Karaoke** | Words light up as they're sung, on songs with word-timed lyrics from the community [AMLL database](https://github.com/amll-dev/amll-ttml-db). Other songs show line by line, with an optional estimated sweep. |
+| 👥 **Duets** | Each singer gets their own side, and lines sung together sit in the middle. The next line shows on its singer's side too, so you always know whose part is coming. |
+| 🎶 **Backing vocals** | Ad-libs and background vocals appear in smaller italics under the main line. |
+| ⏳ **Instrumental countdown** | Three dots fill up during long breaks, so the next line never catches you off guard. |
+| 🔤 **Romanization** | Japanese (romaji), Korean, Chinese (pinyin), Russian and other Cyrillic, Greek, Thai… in Latin letters, under the lyrics or instead of them. |
+| 🌍 **Translation** | A separate switch: understand what you're singing, in 30+ languages. Songs already in your language are left alone. |
+| 👻 **Built for games** | Faded, click-through and always on top. It hides when you pause and costs almost nothing while you play. |
+| 🎛️ **Proper settings** | Font, size, weight, color (or match the album cover), glow/outline/shadow, opacity, position and display. Drag the lyrics anywhere with your mouse. |
+| ⏱️ **Timing fixes** | Lyrics early or late? <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> nudges the current song, and the fix is remembered next time. There's also a global offset for Bluetooth delay. |
+| 🎵 **Song info** | Title and artist when a song starts, or the whole time. Each one can be turned off. |
+| 🔄 **Updates** | It tells you when a new version is out, and updating is one click. |
+
+<p align="center">
+  <img src="docs/duet.png" alt="Duet: each singer on their own side" width="49%">
+  <img src="docs/languages.png" alt="Japanese with romanization and English translation" width="49%">
+</p>
+
+---
+
+## 🎛️ Settings
+
+**Double-click** the tray icon (next to the clock) to open settings. Everything applies instantly, and a live preview shows on your screen while the window is open. **Left-click** the icon to show or hide the lyrics. **Right-click** it for the quick menu.
+
+<p align="center">
+  <img src="docs/settings.png" alt="Settings window" width="66%">
+  <img src="docs/menu.png" alt="Tray menu" width="22%">
+</p>
+
+| Section | What's in it |
+|---|---|
+| **Appearance** | Font (every installed font), size, weight, readability effect (shadow / outline / glow), color or album color, opacity |
+| **Position** | Drag on screen, height presets, alignment, fine-tuning, max width, which display |
+| **Karaoke & lyrics** | Word highlight, estimated sweep, unsung brightness, next/previous line, backing vocals, duet layout, instrumental countdown, hide when paused, timing offset, per-song fixes |
+| **Languages** | Romanization (off / under / instead) and translation (off / under / instead + language), as separate settings |
+| **Song info** | Show title, show artist, when a song starts or always |
+| **Behavior** | Master switch, start with Windows, only over fullscreen games, hotkeys, updates, reset |
+
+### ⌨️ Hotkeys (work inside games)
+
+| Keys | Does |
+|---|---|
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd> | Show / hide the lyrics |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | More visible / more faded |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>→</kbd> / <kbd>←</kbd> | Lyrics earlier / later by 0.1 s (remembered for that song) |
+
+---
+
+## 🩸 Troubleshooting
+
+<details>
+<summary><b>No lyrics appear</b></summary>
+
+- Is the tray icon there? If not, open **Gamer Lyrics** from the Start menu.
+- Right-click the tray icon. The top line says whether Spotify is connected and where the lyrics came from.
+- *Waiting for Spotify*: Spotify probably updated itself, which removes extensions. Run the install line again; it's safe to repeat.
+- *No lyrics found for this song*: none of the sources have synced lyrics for that track.
+</details>
+
+<details>
+<summary><b>The lyrics don't show over my game</b></summary>
+
+Switch the game to **borderless** or **windowed fullscreen**. Exclusive fullscreen draws straight to the screen and hides all overlays. Also check that **Only over fullscreen games** (Settings → Behavior) isn't hiding them on purpose.
+</details>
+
+<details>
+<summary><b>Lyrics are a bit early / late</b></summary>
+
+While the song plays, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>→</kbd> (earlier) or <kbd>←</kbd> (later). It's saved for that song. If every song is off (common with Bluetooth headphones), set **Offset for all songs** in Settings → Karaoke & lyrics.
+</details>
+
+<details>
+<summary><b>"Spotify from the Microsoft Store" message</b></summary>
+
+The Store version can't run extensions. Uninstall it, install Spotify from [spotify.com/download](https://www.spotify.com/download/windows/), and run the install line again.
+</details>
+
+<details>
+<summary><b>Hotkeys don't work</b></summary>
+
+Another program may already use them. Turn off **Global hotkeys** in Settings → Behavior, or close the program that owns them.
+</details>
+
+<details>
+<summary><b>Port 61337 is in use</b></summary>
+
+Another program is using the local port the extension talks to. Close it and restart Gamer Lyrics. The tray balloon names the error.
+</details>
+
+---
+
+## 🗑️ Uninstall
+
+```powershell
+irm https://github.com/itay2405/gamer-lyrics/releases/latest/download/uninstall.ps1 | iex
+```
+
+This removes the app, its settings, the startup entry and the Spotify extension. Spicetify itself stays (`spicetify restore` puts Spotify back to stock).
+
+---
+
+## 🔧 How it works
+
+```
+Spotify ── Spicetify extension (gamer-lyrics.js) ──► http://localhost:61337 ──► GamerLyrics.exe ──► overlay
+            finds lyrics, romanizes, translates          (this PC only)            karaoke timing, tray, settings
+```
+
+- **The extension** runs inside Spotify. It looks for lyrics in this order: the AMLL TTML database (word-timed, duets, backing vocals), then Spotify's own synced lyrics, then [LRCLIB](https://lrclib.net). It romanizes and translates only when you turn that on. Every 100 ms it sends the playback position to the app, and it sends the lyrics only when they change.
+- **The app** (.NET Framework 4.8, already part of Windows 10/11, so there's nothing to install) keeps its own clock between reports, so the karaoke sweep is smooth. It draws a transparent, click-through window that re-asserts *always on top* every couple of seconds, because some games push themselves to the top.
+
+**Privacy:** the app listens only on this PC (localhost), rejects every web page except Spotify's, and contacts GitHub only to check for updates. Lyrics are looked up from inside Spotify. Translation, when enabled, sends the song's lyrics to Google Translate. No accounts, no analytics.
+
+<details>
+<summary><b>Build from source</b></summary>
+
+Needs the .NET SDK 8 (it builds the .NET Framework 4.8 app) and Node 18+.
+
+```powershell
+.\build.ps1                         # extension tests -> build -> self-test -> dist\GamerLyrics.zip
+$env:GAMERLYRICS_ZIP = "$PWD\dist\GamerLyrics.zip"; .\dist\install.ps1   # install your build
+node tools\e2e.mjs                  # end-to-end against real Spotify (start it with --remote-debugging-port=9222; plays muted)
+```
+
+`GamerLyrics.exe --selftest <folder>` checks settings, the lyrics engine, overlay rendering, the tray menu and the settings window without touching your settings, and writes PNG renders.
+</details>
+
+---
+
+## 💀 Credits
+
+- Lyrics: [AMLL TTML Database](https://github.com/amll-dev/amll-ttml-db) (CC0), Spotify, [LRCLIB](https://lrclib.net)
+- Romanization: [kuroshiro](https://github.com/hexenq/kuroshiro) + [kuromoji](https://github.com/takuyaa/kuromoji.js), [aromanize](https://github.com/fujaru/aromanize-js), [pinyin-pro](https://github.com/zh-lx/pinyin-pro) + [OpenCC](https://github.com/nk2028/opencc-js), [any-ascii](https://github.com/anyascii/anyascii)
+- Runs on [Spicetify](https://spicetify.app)
+- Inspired by the karaoke look of Apple Music and Spicy Lyrics. No code from them is used.
+
+Not affiliated with Spotify. [MIT License](LICENSE).

@@ -1,0 +1,309 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Forms;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace GamerLyrics
+{
+    /// <summary>
+    /// GamerLyrics.exe --selftest &lt;dir&gt; : exercises settings, the lyrics engine, the overlay, the tray menu and the
+    /// settings window without touching the user's settings or input. Writes selftest.txt and PNG renders to &lt;dir&gt;.
+    /// </summary>
+    static class SelfTest
+    {
+        public static int Run(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            var log = new StringBuilder(); int fails = 0;
+            void Check(bool ok, string what) { log.AppendLine((ok ? "PASS  " : "FAIL  ") + what); if (!ok) fails++; }
+
+            try
+            {
+                var app = Program.CreateApp();
+                string path = Path.Combine(dir, "settings.json");
+                File.Delete(path);
+
+                // ---- settings ----
+                var s = Settings.Load(path);
+                Check(s.Opacity == 0.3 && s.PosY == 0.5 && s.Enabled && s.ShowTitle && s.ShowArtist && s.Karaoke, "missing file -> defaults");
+                s.Opacity = 0.6; s.Romanize = "below"; s.Translate = "replace"; s.Font = "Georgia";
+                var r = Settings.Load(path);
+                Check(r.Opacity == 0.6 && r.Romanize == "below" && r.Translate == "replace" && r.Font == "Georgia", "save/load round trip (romanize and translate are separate)");
+                Check(!File.ReadAllText(path).Contains("Autostart") && !File.ReadAllText(path).Contains("FilePath"), "Autostart/FilePath are not persisted");
+                File.WriteAllText(path, "{not json");
+                Check(Settings.Load(path).Opacity == 0.3, "corrupt file -> defaults");
+                File.WriteAllText(path, "{\"Opacity\":9,\"FontSize\":-3,\"Align\":\"Nowhere\",\"Romanize\":\"x\",\"Translate\":7,\"Color\":\"nope\",\"OffsetMs\":99999,\"PosY\":5}");
+                var c = Settings.Load(path);
+                Check(c.Opacity == 1 && c.FontSize == 16 && c.Align == "Center" && c.Romanize == "off" && c.Translate == "off" && c.Color == "#FFFFFF" && c.OffsetMs == 5000 && c.PosY == 1,
+                    "out-of-range values clamped");
+                File.WriteAllText(path, "{\"Position\":\"Upper\",\"Shadow\":false,\"Romanize\":\"below\"}");
+                var m = Settings.Load(path);
+                Check(m.PosY == 0.3 && m.Effect == "None" && m.Romanize == "below", "old settings format migrates");
+                File.Delete(path);
+                s = Settings.Load(path);
+                s.NudgeOffset("t1", 100); s.NudgeOffset("t1", 100); s.NudgeOffset("t2", -100);
+                Check(s.OffsetFor("t1") == 200 && s.OffsetFor("t2") == -100 && s.OffsetFor("t3") == 0, "per-song offsets");
+                s.OffsetMs = 50;
+                Check(Settings.Load(path).OffsetFor("t1") == 250, "per-song offsets persist and add to the global one");
+                s.Romanize = "below"; s.Opacity = 0.9; s.ResetToDefaults();
+                Check(s.Romanize == "off" && s.Opacity == 0.3 && s.OffsetFor("t1") == 200, "reset keeps per-song fixes");
+                File.Delete(path); s = Settings.Load(path);
+
+                // ---- protocol ----
+                var b = Beat.Parse("{\"v\":\"1.0.0\",\"track\":\"x\",\"rev\":2,\"pos\":1500,\"playing\":true,\"song\":{\"track\":\"x\",\"title\":null,\"lines\":[" +
+                    "{\"t\":5000,\"e\":0,\"text\":\"b\"},{\"t\":1000,\"e\":3000,\"text\":\"a\",\"words\":[],\"bg\":{\"text\":\"\"}}]}}");
+                Check(b.song.lines[0].text == "a" && b.song.lines[1].e == 8000 && b.song.lines[0].words == null && b.song.lines[0].bg == null && b.song.title == "",
+                    "beat JSON: lines sorted, nulls and bad times repaired");
+                Check(Beat.Parse("{\"track\":\"x\",\"pos\":1}").song == null, "heartbeat without song");
+
+                // ---- engine ----
+                var song = Song(
+                    Ln(1000, 3000, "v1", "hello there", W(1000, 1500, "hello "), W(1600, 3000, "there")),
+                    Ln(3200, 5000, "v2", "second line"),
+                    Ln(12000, 14000, "g", "after a break"));
+                Check(Engine.At(song, 500).Active.Count == 0 && Engine.At(song, 500).Next == song.lines[0], "before the song: nothing active, next is line 1");
+                Check(Engine.At(song, 800).Active.FirstOrDefault() == song.lines[0], "line appears slightly early (lead)");
+                Check(Engine.At(song, 2000).Active.Single() == song.lines[0] && Engine.At(song, 2000).Next == song.lines[1], "active line + next");
+                var gap = Engine.At(song, 3100);
+                Check(gap.Active.SingleOrDefault() == song.lines[0] || gap.Active.Contains(song.lines[1]), "short gap keeps a line up (no flicker)");
+                var brk = Engine.At(song, 8000);
+                Check(brk.Active.Count == 0 && brk.InterludeProgress > 0 && brk.InterludeProgress < 1, $"long break -> interlude countdown ({brk.InterludeProgress:0.00})");
+                Check(Engine.At(song, 11000).InterludeProgress > brk.InterludeProgress, "countdown advances");
+                Check(Engine.At(song, 20000).Active.Count == 0 && Engine.At(song, 20000).Previous == song.lines[2], "after the end: nothing");
+                Check(Math.Abs(Engine.TimeAt(song.lines[0], 0, false) - 1000) < 1 && Engine.TimeAt(song.lines[0], 1, false) >= 2999, "TimeAt maps line ends");
+                var spread = Engine.Spread("君の名前", song.lines[1], true);
+                Check(spread.Count == 4 && spread.All(w => w.e > w.t) && spread.Zip(spread.Skip(1), (a, x) => x.t >= a.t).All(z => z), "Spread: CJK per character, increasing times");
+                var rom = Engine.Spread("kimi no namae", song.lines[0], true);
+                Check(rom.Count == 3 && rom[0].t >= 1000 && rom.Last().e <= 3001, "Spread follows word timing of the line");
+
+                // ---- overlay ----
+                var o = new Overlay(s) { Instant = true };
+                var tray = new Tray(s, o, testMode: true);
+                var idol = Song(
+                    Ln(1000, 4000, "v1", "無敵の笑顔で荒らすメディア", null),
+                    Ln(4200, 7000, "v1", "知りたいその秘密ミステリアス", null));
+                idol.track = "spotify:track:idol"; idol.title = "Idol"; idol.artist = "YOASOBI"; idol.source = "spotify"; idol.timing = "line";
+                idol.lines[0].roman = "muteki no egao de arasu media"; idol.lines[0].trans = "Media ravaged by an invincible smile";
+                idol.lines[1].roman = "shiritai sono himitsu misuteriasu"; idol.lines[1].trans = "That secret I want to know, mysterious";
+                Check(o.Receive(new Beat { track = idol.track, rev = 1, pos = 0, playing = true }) == -1, "new track without lyrics -> asks for them");
+                Check(o.Song.source == "loading", "loading state while lyrics are fetched");
+                Check(o.Receive(new Beat { track = idol.track, rev = 3, pos = 2000, playing = true, song = idol }) == 3, "lyrics received -> revision acknowledged");
+                o.TestPos = 2000; o.Tick();
+                Check(o.Showing && ActiveText(o).StartsWith("無敵"), "playing line is shown");
+                Check(o.next.Text.StartsWith("知りたい"), "next line preview");
+                Check(o.info.Text.Contains("Idol") && o.info.Text.Contains("YOASOBI"), "song title + artist shown on change");
+                s.ShowArtist = false; o.Tick();
+                Check(o.info.Text.Contains("Idol") && !o.info.Text.Contains("YOASOBI"), "artist can be hidden");
+                s.ShowTitle = false; o.Tick();
+                Check(o.info.Text == "", "title + artist hidden -> no info line");
+                s.ShowTitle = s.ShowArtist = true;
+                Check(Lines(o).Count == 1, "romanization off -> one line");
+                s.Romanize = "below"; o.Tick();
+                Check(Lines(o).Count == 2 && Lines(o)[1].StartsWith("muteki"), "romanization below");
+                s.Translate = "below"; o.Tick();
+                Check(Lines(o).Count == 3 && Lines(o)[2].StartsWith("Media"), "translation below, independent of romanization");
+                s.Romanize = "off"; o.Tick();
+                Check(Lines(o).Count == 2 && Lines(o)[1].StartsWith("Media"), "translation without romanization");
+                s.Translate = "replace"; o.Tick();
+                Check(Lines(o)[0].StartsWith("Media") && o.next.Text.StartsWith("That secret"), "translation replaces lyrics (and next line)");
+                s.Translate = "off"; s.Romanize = "replace"; o.Tick();
+                Check(Lines(o)[0].StartsWith("muteki") && o.next.Text.StartsWith("shiritai"), "romanization replaces lyrics");
+                s.Romanize = "off"; s.ShowNext = false; o.Tick();
+                Check(o.next.Text == "", "next line can be hidden");
+                s.ShowNext = true;
+
+                o.Receive(new Beat { track = idol.track, pos = 2000, playing = false }); o.Tick();
+                Check(!o.Showing, "hidden when paused");
+                s.HideWhenPaused = false; o.Tick();
+                Check(o.Showing, "'hide when paused' off keeps the line");
+                s.HideWhenPaused = true;
+                o.Receive(new Beat { track = idol.track, pos = 2000, playing = true });
+                s.Enabled = false; o.Tick();
+                Check(!o.Showing, "disabled -> nothing shown");
+                s.Enabled = true; o.Tick();
+
+                // RTL
+                var heb = Song(Ln(0, 5000, "v1", "שלום עולם", null)); heb.track = "heb";
+                o.Receive(new Beat { track = "heb", rev = 1, playing = true, song = heb }); o.TestPos = 1000; o.Tick();
+                Check(((FrameworkElement)Blocks(o)[0].Children[0]).FlowDirection == System.Windows.FlowDirection.RightToLeft, "Hebrew line is right-to-left");
+
+                // word karaoke + duet + background vocals
+                var duet = Song(
+                    Ln(1000, 3000, "v1", "I sing this part", W(1000, 1400, "I "), W(1400, 1900, "sing "), W(1900, 2400, "this "), W(2400, 3000, "part")),
+                    Ln(3000, 5000, "v2", "and I sing mine", W(3000, 3400, "and "), W(3400, 3800, "I "), W(3800, 4300, "sing "), W(4300, 5000, "mine")),
+                    Ln(5000, 7000, "g", "together now", W(5000, 6000, "together "), W(6000, 7000, "now")));
+                duet.lines[0].bg = new Bg { t = 2200, e = 2900, text = "oh yeah", words = new List<Word> { W(2200, 2500, "oh "), W(2500, 2900, "yeah") } };
+                duet.track = "duet"; duet.title = "Duet test"; duet.artist = "Two Singers"; duet.source = "amll"; duet.timing = "word";
+                o.Receive(new Beat { track = "duet", rev = 1, playing = true, song = duet });
+                o.TestPos = 1950; o.Tick();
+                var k = (KaraokeText)Blocks(o)[0].Children[0];
+                Check(k.Inlines.Count == 4, "one run per word");
+                Check(Lit(k, 0) == 1 && Lit(k, 1) == 1 && Lit(k, 2) > 0 && Lit(k, 2) < 0.3 && Lit(k, 3) == 0, "karaoke sweep: sung / singing / unsung words");
+                Check(k.TextAlignment == TextAlignment.Left, "duet: first singer on the left");
+                File.WriteAllBytes(Path.Combine(dir, "render-karaoke.png"), o.Snapshot());
+                o.TestPos = 2600; o.Tick();
+                Check(Blocks(o)[0].Children.Count == 2 && ((TextBlock)Blocks(o)[0].Children[1]).FontStyle == FontStyles.Italic, "background vocals under the line");
+                File.WriteAllBytes(Path.Combine(dir, "render-bg-vocals.png"), o.Snapshot());
+                s.BackgroundVocals = false; o.Tick();
+                Check(Blocks(o)[0].Children.Count == 1, "background vocals can be hidden");
+                s.BackgroundVocals = true;
+                o.TestPos = 4000; o.Tick();
+                Check(((TextBlock)Blocks(o).Last().Children[0]).TextAlignment == TextAlignment.Right, "duet: second singer on the right");
+                Check(o.next.TextAlignment == TextAlignment.Center, "duet: next-line preview sits on its singer's side");
+                File.WriteAllBytes(Path.Combine(dir, "render-duet.png"), o.Snapshot());
+                o.TestPos = 6000; o.Tick();
+                Check(((TextBlock)Blocks(o).Last().Children[0]).TextAlignment == TextAlignment.Center, "duet: together lines centered");
+                s.Duet = false; o.TestPos = 4000; o.Tick();
+                Check(((TextBlock)Blocks(o).Last().Children[0]).TextAlignment == TextAlignment.Center, "duet layout can be turned off");
+                s.Duet = true;
+                s.Karaoke = false; o.TestPos = 1950; o.Tick();
+                k = (KaraokeText)Blocks(o)[0].Children[0];
+                Check(Lit(k, 3) == 1, "karaoke off -> whole line lit");
+                s.Karaoke = true;
+
+                // interlude
+                var gapSong = Song(Ln(1000, 3000, "v1", "before the solo"), Ln(20000, 22000, "v1", "after the solo")); gapSong.track = "gap";
+                o.Receive(new Beat { track = "gap", rev = 1, playing = true, song = gapSong }); o.TestPos = 12000; o.Tick();
+                Check(o.dots.Visibility == Visibility.Visible && o.Showing, "instrumental break shows the countdown");
+                File.WriteAllBytes(Path.Combine(dir, "render-interlude.png"), o.Snapshot());
+                s.Interlude = false; o.Tick();
+                Check(o.dots.Visibility == Visibility.Collapsed, "countdown can be turned off");
+                s.Interlude = true;
+
+                // ---- hotkeys ----
+                o.Receive(new Beat { track = "duet", rev = 1, playing = true });
+                tray.OnHotKey(1); Check(!s.Enabled, "Ctrl+Alt+L hides"); tray.OnHotKey(1); Check(s.Enabled, "Ctrl+Alt+L shows");
+                double before = s.Opacity; tray.OnHotKey(2); Check(s.Opacity > before, "Ctrl+Alt+Up raises opacity");
+                tray.OnHotKey(3); tray.OnHotKey(3); Check(s.Opacity < before, "Ctrl+Alt+Down lowers opacity");
+                for (int i = 0; i < 30; i++) tray.OnHotKey(3);
+                Check(s.Opacity >= 0.05, "opacity never drops below 5%");
+                tray.OnHotKey(4); tray.OnHotKey(4); tray.OnHotKey(5);
+                Check(s.OffsetFor("duet") == 100 && s.OffsetFor("other") == 0, "timing hotkeys fix only the current song");
+                s.Opacity = 0.3;
+
+                // ---- every menu item ----
+                tray.Build();
+                int clicked = 0; string failed = null;
+                foreach (var item in tray.menu.Items.OfType<ToolStripMenuItem>().ToList())
+                {
+                    if (!item.Enabled || item.Tag != null) continue; // labels, windows, links, exit
+                    try { item.PerformClick(); item.PerformClick(); clicked++; }
+                    catch (Exception e) { failed = failed ?? item.Text + ": " + e.Message; }
+                }
+                Check(failed == null && clicked >= 3, $"clicked {clicked} menu items twice without errors {failed}");
+                Check(s.Enabled && s.Romanize == "off" && s.Translate == "off", "menu toggles flip back");
+                tray.Build();
+                Check(tray.menu.Items.OfType<ToolStripMenuItem>().Any(i => i.Text == "Settings…"), "menu has Settings…");
+                DrawMenu(tray.menu, Path.Combine(dir, "menu.png"));
+
+                // ---- renders at every height preset ----
+                o.Receive(new Beat { track = idol.track, rev = 3, playing = true, song = idol }); o.TestPos = 2000;
+                foreach (var (name, y) in Settings.Presets)
+                {
+                    s.PosY = y; o.Tick();
+                    var png = o.Snapshot();
+                    Check(HasInk(png), $"render at {name} has visible text");
+                }
+                s.PosY = 0.5; s.Romanize = "below"; s.Translate = "below"; s.Opacity = 1; o.Tick();
+                File.WriteAllBytes(Path.Combine(dir, "render-romanized-translated.png"), o.Snapshot());
+                s.Effect = "Glow"; s.Color = "#E0314F"; o.Tick();
+                File.WriteAllBytes(Path.Combine(dir, "render-glow.png"), o.Snapshot());
+                s.ResetToDefaults();
+
+                // README pictures: real overlay renders, brighter than the faded default so they read on a web page
+                o.Osd(""); s.Opacity = 0.95; s.KaraokeEstimate = true; s.Romanize = "below"; s.Translate = "below"; o.TestPos = 2600; o.Tick();
+                File.WriteAllBytes(Path.Combine(dir, "readme-languages.png"), o.Snapshot());
+                s.Romanize = "off"; s.Translate = "off";
+                o.Receive(new Beat { track = "duet", rev = 1, playing = true, song = duet }); o.TestPos = 2500; o.Tick();
+                File.WriteAllBytes(Path.Combine(dir, "readme-karaoke.png"), o.Snapshot());
+                o.TestPos = 2900; o.Tick(); // first singer finishing on the left, second starting on the right
+                File.WriteAllBytes(Path.Combine(dir, "readme-duet.png"), o.Snapshot());
+                Check(Blocks(o).Count == 2, $"duet hand-over shows both singers ({string.Join(" | ", Lines(o))}; active {o.LastFrame.Active.Count})");
+                s.ResetToDefaults();
+                o.Receive(new Beat { track = idol.track, rev = 3, playing = true, song = idol }); s.Romanize = "below";
+                tray.Build(); DrawMenu(tray.menu, Path.Combine(dir, "menu.png"));
+                s.ResetToDefaults();
+
+                // ---- settings window (shown off-screen, never activated) ----
+                var w = new SettingsWindow(s, o, () => System.Threading.Tasks.Task.FromResult("ok"))
+                    { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false, ShowInTaskbar = false };
+                w.Show();
+                Check(o.Preview, "settings window turns on the live preview");
+                foreach (var nav in new[] { w.NavAppearance, w.NavPosition, w.NavKaraoke, w.NavLanguages, w.NavSong, w.NavBehavior, w.NavAbout })
+                {
+                    nav.IsChecked = true; w.UpdateLayout();
+                    File.WriteAllBytes(Path.Combine(dir, $"settings-{nav.Name.Substring(3).ToLower()}.png"), Render((FrameworkElement)w.Content));
+                }
+                Check(w.PageTitle.Text == "About" && w.SecAbout.Visibility == Visibility.Visible && w.SecAppearance.Visibility == Visibility.Collapsed, "settings navigation");
+                w.NavAppearance.IsChecked = true;
+                s.FontSize = 60;
+                Check(w.FontBox.SelectedValue as string == s.Font && w.FontBox.Items.Count > 10, "font list bound to the setting");
+                w.Close();
+                Check(!o.Preview, "closing settings ends the preview");
+
+                tray.Dispose();
+            }
+            catch (Exception e) { Check(false, "unexpected exception: " + e); }
+
+            log.AppendLine(fails == 0 ? "ALL PASSED" : $"{fails} FAILED");
+            File.WriteAllText(Path.Combine(dir, "selftest.txt"), log.ToString());
+            return fails == 0 ? 0 : 1;
+        }
+
+        // ---- helpers ----
+        static Word W(double t, double e, string x) => new Word { t = t, e = e, x = x };
+        static Line Ln(double t, double e, string agent, string text, params Word[] words) =>
+            new Line { t = t, e = e, agent = agent, text = text, words = words != null && words.Length > 0 ? words.ToList() : null };
+        static Song Song(params Line[] lines) => new Song { track = "test", lines = lines.ToList(), source = "amll" };
+
+        static List<StackPanel> Blocks(Overlay o) => o.active.Children.OfType<StackPanel>().ToList();
+        static List<string> Lines(Overlay o) => Blocks(o).SelectMany(b => b.Children.OfType<TextBlock>()).Select(Text).ToList();
+        static string ActiveText(Overlay o) => Lines(o).FirstOrDefault() ?? "";
+        static string Text(TextBlock t) => t.Inlines.Count > 0 ? string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text)) : t.Text;
+
+        /// <summary>How much of word i is lit (0..1), read from its gradient brush.</summary>
+        static double Lit(KaraokeText k, int i)
+        {
+            var run = (System.Windows.Documents.Run)k.Inlines.ElementAt(i);
+            if (run.Foreground is LinearGradientBrush g) return Math.Max(0, Math.Min(1, g.GradientStops[2].Offset));
+            return 1;
+        }
+
+        static byte[] Render(FrameworkElement e)
+        {
+            var dpi = VisualTreeHelper.GetDpi(e);
+            var rtb = new RenderTargetBitmap((int)(e.ActualWidth * dpi.DpiScaleX), (int)(e.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            rtb.Render(e);
+            var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(rtb));
+            using (var ms = new MemoryStream()) { enc.Save(ms); return ms.ToArray(); }
+        }
+
+        static void DrawMenu(ToolStripDropDown m, string file)
+        {
+            m.PerformLayout();
+            var sz = m.GetPreferredSize(System.Drawing.Size.Empty);
+            m.Size = sz;
+            using (var bmp = new System.Drawing.Bitmap(sz.Width, sz.Height))
+            {
+                m.DrawToBitmap(bmp, new System.Drawing.Rectangle(System.Drawing.Point.Empty, sz));
+                bmp.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+
+        static bool HasInk(byte[] png)
+        {
+            var f = BitmapDecoder.Create(new MemoryStream(png), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+            var px = new byte[f.PixelWidth * f.PixelHeight * 4];
+            new FormatConvertedBitmap(f, PixelFormats.Bgra32, null, 0).CopyPixels(px, f.PixelWidth * 4, 0);
+            int ink = 0;
+            for (int i = 3; i < px.Length; i += 4) if (px[i] > 20) ink++;
+            return ink > 500;
+        }
+    }
+}

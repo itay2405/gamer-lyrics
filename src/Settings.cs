@@ -1,0 +1,194 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Web.Script.Serialization;
+using Microsoft.Win32;
+
+namespace GamerLyrics
+{
+    /// <summary>
+    /// User settings, saved as JSON in %APPDATA%\GamerLyrics\settings.json.
+    /// Every change is saved and raises <see cref="Changed"/> (the settings window binds straight to these properties).
+    /// </summary>
+    public class Settings : INotifyPropertyChanged
+    {
+        // ---- general ----
+        public bool Enabled { get => Get(true); set => Set(value); }
+
+        // ---- position ----
+        public string Monitor { get => Get(""); set => Set(value ?? ""); }          // Screen.DeviceName, "" = main display
+        public double PosX { get => Get(0.5); set => Set(Clamp(value, 0, 1)); }     // anchor, fraction of the monitor
+        public double PosY { get => Get(0.5); set => Set(Clamp(value, 0, 1)); }
+        public string Align { get => Get("Center"); set => Set(OneOf(value, "Center", "Left", "Center", "Right")); }
+        public double Width { get => Get(0.7); set => Set(Clamp(value, 0.3, 1)); }  // max text width, fraction of the monitor
+
+        // ---- text ----
+        public string Font { get => Get("Segoe UI"); set => Set(string.IsNullOrWhiteSpace(value) ? "Segoe UI" : value); }
+        public double FontSize { get => Get(46.0); set => Set(Math.Round(Clamp(value, 16, 140))); }
+        public string Weight { get => Get("SemiBold"); set => Set(OneOf(value, "SemiBold", "Normal", "SemiBold", "Bold", "Black")); }
+        public string Color { get => Get("#FFFFFF"); set => Set(ValidColor(value)); }
+        public bool AlbumColor { get => Get(false); set => Set(value); }
+        public string Effect { get => Get("Shadow"); set => Set(OneOf(value, "Shadow", "None", "Shadow", "Outline", "Glow")); }
+        public double Opacity { get => Get(0.3); set => Set(Math.Round(Clamp(value, 0.05, 1), 2)); }
+
+        // ---- lyrics ----
+        public bool Karaoke { get => Get(true); set => Set(value); }                // word-by-word highlight when the lyrics have word timing
+        public bool KaraokeEstimate { get => Get(false); set => Set(value); }       // estimated sweep for line-synced lyrics
+        public double Unsung { get => Get(0.4); set => Set(Math.Round(Clamp(value, 0.1, 0.9), 2)); } // brightness of not-yet-sung words
+        public bool ShowNext { get => Get(true); set => Set(value); }
+        public bool ShowPrevious { get => Get(false); set => Set(value); }
+        public bool BackgroundVocals { get => Get(true); set => Set(value); }
+        public bool Duet { get => Get(true); set => Set(value); }                   // singers on opposite sides
+        public bool Interlude { get => Get(true); set => Set(value); }              // countdown dots in instrumental breaks
+        public bool HideWhenPaused { get => Get(true); set => Set(value); }
+
+        // ---- languages ----
+        public string Romanize { get => Get("off"); set => Set(OneOf(value, "off", "off", "below", "replace")); }
+        public string Translate { get => Get("off"); set => Set(OneOf(value, "off", "off", "below", "replace")); }
+        public string TranslateTo { get => Get(DefaultLanguage()); set => Set(string.IsNullOrWhiteSpace(value) ? DefaultLanguage() : value); }
+
+        // ---- song info ----
+        public bool ShowTitle { get => Get(true); set => Set(value); }
+        public bool ShowArtist { get => Get(true); set => Set(value); }
+        public string SongInfo { get => Get("change"); set => Set(OneOf(value, "change", "change", "always")); }
+
+        // ---- timing ----
+        public int OffsetMs { get => Get(0); set => Set((int)Clamp(value, -5000, 5000)); }   // + = lyrics earlier
+        public bool RememberPerSong { get => Get(true); set => Set(value); }
+        public Dictionary<string, int> SongOffsets { get => Get(new Dictionary<string, int>()); set => Set(value ?? new Dictionary<string, int>()); }
+
+        // ---- behavior ----
+        public bool OnlyOverFullscreen { get => Get(false); set => Set(value); }
+        public bool Hotkeys { get => Get(true); set => Set(value); }
+        public bool CheckUpdates { get => Get(true); set => Set(value); }
+        public bool Welcomed { get => Get(false); set => Set(value); }
+
+        // ---------------------------------------------------------------------------------
+        public static readonly (string name, double y)[] Presets = { ("Top", 0.12), ("Upper", 0.3), ("Center", 0.5), ("Lower", 0.7), ("Bottom", 0.86) };
+
+        [ScriptIgnore] public string FilePath { get; set; }
+        public event PropertyChangedEventHandler PropertyChanged;
+        /// <summary>Raised after any change (property name, or null for "everything").</summary>
+        public event Action<string> Changed;
+
+        readonly Dictionary<string, object> bag = new Dictionary<string, object>();
+        bool loading;
+
+        T Get<T>(T fallback, [CallerMemberName] string name = null) =>
+            bag.TryGetValue(name, out var v) && v is T t ? t : fallback;
+
+        void Set<T>(T value, [CallerMemberName] string name = null)
+        {
+            if (bag.TryGetValue(name, out var old) && Equals(old, value) && !(value is Dictionary<string, int>)) return;
+            bag[name] = value;
+            if (loading) return;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+            Save();
+            Changed?.Invoke(name);
+        }
+
+        static double Clamp(double v, double lo, double hi) => double.IsNaN(v) ? lo : Math.Max(lo, Math.Min(hi, v));
+        static string OneOf(string v, string fallback, params string[] allowed) => allowed.Contains(v) ? v : fallback;
+        static string ValidColor(string v)
+        {
+            try { System.Windows.Media.ColorConverter.ConvertFromString(v); return v; } catch { return "#FFFFFF"; }
+        }
+        public static string DefaultLanguage()
+        {
+            var l = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            return l == "iv" ? "en" : l;
+        }
+
+        static IEnumerable<System.Reflection.PropertyInfo> Persisted => typeof(Settings).GetProperties()
+            .Where(p => p.CanWrite && p.GetIndexParameters().Length == 0 && !p.IsDefined(typeof(ScriptIgnoreAttribute), false));
+
+        public static string DefaultPath =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GamerLyrics", "settings.json");
+
+        public static Settings Load(string path)
+        {
+            var s = new Settings { FilePath = path, loading = true };
+            try
+            {
+                var raw = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
+                foreach (var p in Persisted.Where(p => raw.ContainsKey(p.Name)))
+                {
+                    try
+                    {
+                        object v = raw[p.Name];
+                        if (p.PropertyType == typeof(Dictionary<string, int>))
+                            v = (v as Dictionary<string, object>)?.ToDictionary(k => k.Key, k => Convert.ToInt32(k.Value));
+                        else v = Convert.ChangeType(v, p.PropertyType, CultureInfo.InvariantCulture);
+                        p.SetValue(s, v); // setters validate / clamp
+                    }
+                    catch { } // one bad value -> that setting keeps its default
+                }
+                // pre-1.0 previews stored a named position and a shadow on/off
+                if (raw.TryGetValue("Position", out var old) && !raw.ContainsKey(nameof(PosY)))
+                    foreach (var (name, y) in Presets) if (name == old as string) s.PosY = y;
+                if (raw.TryGetValue("Shadow", out var sh) && sh is bool b && !b && !raw.ContainsKey(nameof(Effect))) s.Effect = "None";
+            }
+            catch { } // missing or corrupt file -> defaults
+            s.loading = false;
+            return s;
+        }
+
+        public void Save()
+        {
+            if (FilePath == null) return;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+                var all = Persisted.ToDictionary(p => p.Name, p => p.GetValue(this));
+                File.WriteAllText(FilePath, new JavaScriptSerializer().Serialize(all));
+            }
+            catch { } // read-only profile etc.: keep running with in-memory settings
+        }
+
+        public void ResetToDefaults()
+        {
+            var keep = new[] { nameof(Welcomed), nameof(SongOffsets) };
+            foreach (var k in bag.Keys.Where(k => !keep.Contains(k)).ToList()) bag.Remove(k);
+            foreach (var p in typeof(Settings).GetProperties()) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(p.Name));
+            Save();
+            Changed?.Invoke(null);
+        }
+
+        /// <summary>Total timing offset for a track (global + remembered per-song).</summary>
+        public int OffsetFor(string track) =>
+            OffsetMs + (RememberPerSong && track != null && SongOffsets.TryGetValue(track, out var o) ? o : 0);
+
+        public void NudgeOffset(string track, int ms)
+        {
+            if (RememberPerSong && !string.IsNullOrEmpty(track))
+            {
+                var d = new Dictionary<string, int>(SongOffsets);
+                d.TryGetValue(track, out var cur);
+                cur = Math.Max(-5000, Math.Min(5000, cur + ms));
+                if (cur == 0) d.Remove(track); else d[track] = cur;
+                if (d.Count > 2000) d.Remove(d.Keys.First()); // keep the file small
+                SongOffsets = d;
+            }
+            else OffsetMs += ms;
+        }
+
+        // ---- Start with Windows (HKCU Run key, no admin needed) ----
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        [ScriptIgnore]
+        public bool Autostart
+        {
+            get { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k?.GetValue("GamerLyrics") != null; }
+            set
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+                    if (value) k.SetValue("GamerLyrics", "\"" + System.Reflection.Assembly.GetExecutingAssembly().Location + "\"");
+                    else k.DeleteValue("GamerLyrics", false);
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Autostart)));
+            }
+        }
+    }
+}

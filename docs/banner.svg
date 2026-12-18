@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16111B"/>
+      <stop offset="1" stop-color="#060508"/>
+    </linearGradient>
+    <radialGradient id="ember" cx=".5" cy=".9" r=".7">
+      <stop offset="0" stop-color="#B1173B" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#B1173B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset=".58" stop-color="#FFFFFF"/>
+      <stop offset=".66" stop-color="#FFFFFF" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".28"/>
+    </linearGradient>
+    <linearGradient id="blood" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7A0F2C" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#E0314F"/>
+      <stop offset="1" stop-color="#7A0F2C" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-50%" width="140%" height="200%">
+      <feGaussianBlur stdDeviation="10" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1280" height="400" fill="url(#bg)"/>
+  <rect width="1280" height="400" fill="url(#ember)"/>
+  <g font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" text-anchor="middle">
+    <text x="640" y="72" font-size="20" letter-spacing="10" fill="#C9475F" font-weight="700">GAMER LYRICS</text>
+    <text x="640" y="190" font-size="72" font-weight="600" fill="url(#sweep)" filter="url(#glow)">sing along, mid-match</text>
+    <text x="640" y="246" font-size="30" fill="#FFFFFF" fill-opacity=".38">synced Spotify lyrics, faded over your game</text>
+    <rect x="440" y="290" width="400" height="3" rx="1.5" fill="url(#blood)"/>
+    <text x="640" y="342" font-size="19" fill="#9C93A8" letter-spacing="1">karaoke  ·  duets  ·  romanization  ·  translation  ·  click-through  ·  always on top</text>
+  </g>
+</svg>
