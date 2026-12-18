@@ -51,7 +51,7 @@ That's it. The installer installs [Spicetify](https://spicetify.app), or updates
 | 🩺 **Self-repairing** | Spotify updates switch Spicetify off. Gamer Lyrics notices, fixes it quietly once Spotify is closed, or offers a one-click fix. **Status & help** checks Spotify, Spicetify and Spicy Lyrics, with a fix button for each. |
 | ⏱️ **Timing fixes** | Lyrics early or late? <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> nudges the current song, and the fix is remembered next time. There's also a global offset for Bluetooth delay. |
 | 🎵 **Song info** | Title and artist when a song starts, or the whole time. Each one can be turned off. |
-| 🔄 **Updates** | It tells you when a new version is out, and updating is one click. Hover the tray icon for what's playing and where its lyrics came from. |
+| 🔄 **Updates itself** | New versions download in the background, are checked against GitHub's checksum, and install while no song is playing. Your settings are kept, and the Spotify extension is updated too. Hover the tray icon for what's playing and where its lyrics came from. |
 
 <p align="center">
   <img src="docs/duet.png" alt="Duet: each singer on their own side" width="49%">
@@ -154,7 +154,7 @@ Spotify ── Spicetify extension (gamer-lyrics.js) ──► http://localhost:
 - **The extension** runs inside Spotify. It looks for lyrics in this order: what Spicy Lyrics already loaded, if you use it (read from its local cache in Spotify, never from its server), then the AMLL TTML database (word-timed, duets, backing vocals), then Spotify's own synced lyrics, then [LRCLIB](https://lrclib.net). It romanizes and translates only when you turn that on. Every 100 ms it sends the playback position to the app (from a worker, so it keeps going while Spotify is hidden behind a game), and it sends the lyrics only when they change.
 - **The app** (.NET Framework 4.8, already part of Windows 10/11, so there's nothing to install) keeps its own clock between reports, so the karaoke sweep is smooth. It draws a transparent, click-through window that re-asserts *always on top* every couple of seconds, because some games push themselves to the top.
 
-**Privacy:** the app listens only on this PC (localhost), rejects every web page except Spotify's, and contacts GitHub only to check for updates. Lyrics are looked up from inside Spotify. Translation, when enabled, sends the song's lyrics to Google Translate. No accounts, no analytics.
+**Privacy:** the app listens only on this PC (localhost), rejects every web page except Spotify's, and contacts GitHub only for updates (every few hours; turn off in Settings → Behavior). Lyrics are looked up from inside Spotify. Translation, when enabled, sends the song's lyrics to Google Translate. No accounts, no analytics.
 
 <details>
 <summary><b>Build from source</b></summary>

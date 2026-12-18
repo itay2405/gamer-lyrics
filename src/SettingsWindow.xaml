@@ -426,7 +426,7 @@
                 <local:Row Title="Repair Spotify after it updates" Hint="Spotify updates switch Spicetify off. While Spotify is closed, it's switched back on quietly.">
                   <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AutoRepair}"/>
                 </local:Row>
-                <local:Row x:Name="UpdateRow" Title="Check for Gamer Lyrics updates" Hint="On GitHub, when the app starts.">
+                <local:Row x:Name="UpdateRow" Title="Update automatically" Hint="New versions install by themselves while no song is playing. Your settings are kept.">
                   <StackPanel Orientation="Horizontal">
                     <Button x:Name="UpdateButton" Style="{StaticResource Ghost}" Content="Check now" Click="CheckUpdates_Click" Margin="0,0,14,0"/>
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding CheckUpdates}"/>

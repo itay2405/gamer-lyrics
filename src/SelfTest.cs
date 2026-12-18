@@ -29,6 +29,30 @@ namespace GamerLyrics
                 string path = Path.Combine(dir, "settings.json");
                 File.Delete(path);
 
+                // ---- self-update ----
+                var rel = Updater.Parse("{\"tag_name\":\"v9.2.0\",\"html_url\":\"https://x\",\"assets\":[{\"name\":\"install.ps1\",\"browser_download_url\":\"https://a\"},"
+                    + "{\"name\":\"GamerLyrics.zip\",\"browser_download_url\":\"https://z\",\"digest\":\"sha256:ABC\"}]}");
+                Check(rel.Version == new Version(9, 2, 0) && rel.ZipUrl == "https://z" && rel.Sha256 == "abc" && Updater.IsNewer(rel), "update: reads the release and its checksum");
+                Check(!Updater.IsNewer(Updater.Parse("{\"tag_name\":\"v" + Program.Version + "\",\"assets\":[{\"name\":\"GamerLyrics.zip\",\"browser_download_url\":\"https://z\"}]}")), "update: same version is not an update");
+                Check(Updater.Parse("{\"tag_name\":\"v9.0.0\",\"assets\":[]}") == null, "update: a release without the zip is ignored");
+                var up = Path.Combine(dir, "update"); if (Directory.Exists(up)) Directory.Delete(up, true);
+                var pkg = Directory.CreateDirectory(Path.Combine(up, "pkg")).FullName;
+                File.Copy(System.Reflection.Assembly.GetExecutingAssembly().Location, Path.Combine(pkg, "GamerLyrics.exe"));
+                File.WriteAllText(Path.Combine(pkg, "gamer-lyrics.js"), "new");
+                var zipPath = Path.Combine(up, "GamerLyrics.zip");
+                System.IO.Compression.ZipFile.CreateFromDirectory(pkg, zipPath);
+                string sha; using (var f = File.OpenRead(zipPath)) using (var h = System.Security.Cryptography.SHA256.Create()) sha = BitConverter.ToString(h.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+                bool Throws(Action a) { try { a(); return false; } catch { return true; } }
+                Check(Throws(() => Updater.Stage(zipPath, Directory.CreateDirectory(Path.Combine(up, "bad")).FullName, Version.Parse(Program.Version), new string('0', 64))), "update: corrupt download is refused");
+                Check(Throws(() => Updater.Stage(zipPath, Directory.CreateDirectory(Path.Combine(up, "old")).FullName, new Version(9, 9, 9), sha)), "update: a download reporting the wrong version is refused");
+                var staged = Updater.Stage(zipPath, Directory.CreateDirectory(Path.Combine(up, "ok")).FullName, Version.Parse(Program.Version), sha);
+                var inst = Directory.CreateDirectory(Path.Combine(up, "installed")).FullName;
+                File.WriteAllText(Path.Combine(inst, "GamerLyrics.exe"), "old exe"); File.WriteAllText(Path.Combine(inst, "gamer-lyrics.js"), "old");
+                Updater.Install(staged, inst);
+                Check(File.ReadAllText(Path.Combine(inst, "gamer-lyrics.js")) == "new" && File.ReadAllText(Path.Combine(inst, "GamerLyrics.exe.old")) == "old exe", "update: files swapped in, old ones moved aside");
+                Updater.CleanUp(inst);
+                Check(!Directory.GetFiles(inst, "*.old").Any() && File.Exists(Path.Combine(inst, "GamerLyrics.exe")), "update: leftovers cleaned after restart");
+
                 // ---- settings ----
                 var s = Settings.Load(path);
                 Check(s.Opacity == 0.3 && s.PosY == 0.5 && s.Enabled && s.ShowTitle && s.ShowArtist && s.Karaoke && !s.KaraokeEstimate && !s.ShowPrevious, "missing file -> defaults");

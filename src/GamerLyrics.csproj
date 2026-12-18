@@ -20,6 +20,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Web" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Web.Extensions" />
     <EmbeddedResource Include="..\assets\icon.ico" LogicalName="icon.ico" />
     <EmbeddedResource Include="..\assets\icon-256.png" LogicalName="icon.png" />

@@ -62,7 +62,12 @@ namespace GamerLyrics
                 icon.ShowBalloonTip(8000, "Gamer Lyrics is running",
                     "Play a song in Spotify and the lyrics fade in. Double-click this icon for settings · Ctrl+Alt+L shows/hides.", ToolTipIcon.None);
             }
-            if (s.CheckUpdates && !test) _ = CheckForUpdates(quiet: true);
+            if (!test)
+            {
+                Updater.CleanUp(Updater.AppDir); // files an update moved aside
+                updates.Tick += (a, e) => UpdateTick();
+                updates.Start();
+            }
         }
 
         void Balloon(string title, string text, Action onClick, ToolTipIcon kind = ToolTipIcon.None)
@@ -224,33 +229,85 @@ namespace GamerLyrics
 
 
         // ---- updates -------------------------------------------------------------------------
-        /// <summary>Returns a status message for the settings window.</summary>
-        public async Task<string> CheckForUpdates(bool quiet)
+        // Checks GitHub every 6 h; a newer release is downloaded and verified in the background, then swapped in and the
+        // app restarts itself while no song is playing (so lyrics never blink mid-song). Settings are kept.
+        Updater.Release pending;
+        string staged;
+        bool downloading;
+        int updateFailures;
+        DateTime nextCheck = DateTime.Now.AddSeconds(20);
+        readonly Timer updates = new Timer { Interval = 60000 };
+
+        bool Idle => !o.Clock.Playing && (window == null || !window.IsVisible);
+
+        void UpdateTick()
         {
-            var latest = await Task.Run(() =>
+            if (staged != null) { if (Idle) ApplyUpdate(); return; }
+            if (s.CheckUpdates && !downloading && DateTime.Now >= nextCheck)
             {
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                using (var wc = new WebClient())
-                {
-                    wc.Headers[HttpRequestHeader.UserAgent] = "GamerLyrics/" + Program.Version;
-                    var json = wc.DownloadString($"https://api.github.com/repos/{Program.Repo}/releases/latest");
-                    var tag = (string)new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json)["tag_name"];
-                    return Version.TryParse(tag.TrimStart('v'), out var v) ? v : null;
-                }
-            }).ContinueWith(t => t.IsFaulted ? null : t.Result);
-            if (latest == null) { if (quiet) return ""; throw new Exception("offline"); }
-            if (latest <= Version.Parse(Program.Version)) return $"You're up to date (version {Program.Version}).";
-            updateVersion = "v" + latest;
-            if (quiet) Balloon("Gamer Lyrics update available", $"Version {latest} is out — click here to update.", RunUpdate, ToolTipIcon.Info);
-            else RunUpdate();
-            return $"Version {latest} is available — updating…";
+                nextCheck = DateTime.Now.AddHours(6);
+                _ = CheckForUpdates(quiet: true);
+            }
         }
 
-        void RunUpdate() => Doctor.RunInstaller();
+        /// <summary>Returns a status message for the settings window. Asked for by hand, a found update installs right away.</summary>
+        public async Task<string> CheckForUpdates(bool quiet)
+        {
+            if (staged != null) { if (!quiet) ApplyUpdate(); return $"Version {pending.Version} is ready — restarting to install it…"; }
+            if (downloading) return "Downloading the update…";
+            Updater.Release r;
+            try { r = await Task.Run(() => Updater.Latest()); }
+            catch (Exception e) { Updater.Note("check failed: " + e.Message); if (quiet) return ""; throw; }
+            if (!Updater.IsNewer(r)) return $"You're up to date (version {Program.Version}).";
+            pending = r; updateVersion = "v" + r.Version;
+            downloading = true;
+            try { staged = await Task.Run(() => Updater.Download(r)); }
+            catch (Exception e)
+            {
+                Updater.Note($"download of {r.Tag} failed: {e.Message}");
+                if (!quiet || ++updateFailures == 3) // a flaky network gets a few quiet retries first
+                    Balloon("Couldn't update Gamer Lyrics", $"Version {r.Version} is out. Click to install it with the installer instead.", Doctor.RunInstaller, ToolTipIcon.Warning);
+                nextCheck = DateTime.Now.AddMinutes(30);
+                return $"Version {r.Version} is out, but the download failed. Try again later.";
+            }
+            finally { downloading = false; }
+            Updater.Note($"{r.Tag} downloaded and verified");
+            if (!quiet || Idle) ApplyUpdate();
+            return $"Updating to version {r.Version}…";
+        }
+
+        void ApplyUpdate()
+        {
+            var from = staged; staged = null;
+            try
+            {
+                Updater.Install(from, Updater.AppDir);
+                Updater.UpdateExtension(Updater.AppDir);
+            }
+            catch (Exception e)
+            {
+                Updater.Note("install failed: " + e);
+                Balloon("Couldn't update Gamer Lyrics", "Click to install the update with the installer instead.", Doctor.RunInstaller, ToolTipIcon.Warning);
+                return;
+            }
+            Updater.Note($"installed {pending.Tag}, restarting");
+            s.Save();
+            Process.Start(new ProcessStartInfo(System.IO.Path.Combine(Updater.AppDir, "GamerLyrics.exe"), $"--after {Process.GetCurrentProcess().Id} --updated") { UseShellExecute = false });
+            System.Windows.Application.Current.Shutdown();
+        }
+
+        /// <summary>First start after a self-update.</summary>
+        public void JustUpdated()
+        {
+            Balloon($"Gamer Lyrics updated to {Program.Version}", "Click to see what's new.",
+                () => Process.Start(new ProcessStartInfo($"https://github.com/{Program.Repo}/releases/tag/v{Program.Version}") { UseShellExecute = true }), ToolTipIcon.Info);
+        }
+
+        void RunUpdate() { if (staged != null) ApplyUpdate(); else _ = CheckForUpdates(quiet: false); }
 
         public void Notify(string title, string text) => icon.ShowBalloonTip(8000, title, text, ToolTipIcon.Warning);
 
-        public void Dispose() { window?.Close(); card?.Close(); icon.Visible = false; icon.Dispose(); menu.Dispose(); clickTimer.Dispose(); health.Dispose(); }
+        public void Dispose() { window?.Close(); card?.Close(); icon.Visible = false; icon.Dispose(); menu.Dispose(); clickTimer.Dispose(); health.Dispose(); updates.Dispose(); }
 
         // ---- goth menu theme --------------------------------------------------------------------
         class GothRenderer : ToolStripProfessionalRenderer
