@@ -37,7 +37,7 @@ namespace GamerLyrics
 
         // ---- lyrics ----
         public bool Karaoke { get => Get(true); set => Set(value); }                // word-by-word highlight when the lyrics have word timing
-        public bool KaraokeEstimate { get => Get(false); set => Set(value); }       // estimated sweep for line-synced lyrics
+        public bool KaraokeEstimate { get => Get(true); set => Set(value); }       // estimated sweep for line-synced lyrics
         public double Unsung { get => Get(0.4); set => Set(Math.Round(Clamp(value, 0.1, 0.9), 2)); } // brightness of not-yet-sung words
         public bool ShowNext { get => Get(true); set => Set(value); }
         public bool ShowPrevious { get => Get(false); set => Set(value); }
@@ -66,6 +66,7 @@ namespace GamerLyrics
         public bool Hotkeys { get => Get(true); set => Set(value); }
         public bool CheckUpdates { get => Get(true); set => Set(value); }
         public bool Welcomed { get => Get(false); set => Set(value); }
+        public int Schema { get => Get(2); set => Set(value); }                    // settings format; files without it predate 1.1
 
         // ---------------------------------------------------------------------------------
         public static readonly (string name, double y)[] Presets = { ("Top", 0.12), ("Upper", 0.3), ("Center", 0.5), ("Lower", 0.7), ("Bottom", 0.86) };
@@ -131,6 +132,8 @@ namespace GamerLyrics
                 if (raw.TryGetValue("Position", out var old) && !raw.ContainsKey(nameof(PosY)))
                     foreach (var (name, y) in Presets) if (name == old as string) s.PosY = y;
                 if (raw.TryGetValue("Shadow", out var sh) && sh is bool b && !b && !raw.ContainsKey(nameof(Effect))) s.Effect = "None";
+                // before 1.1 every file saved the old "sweep off" default: turn the estimated word sweep on once
+                if (!raw.ContainsKey(nameof(Schema))) { s.KaraokeEstimate = true; s.Schema = 2; }
             }
             catch { } // missing or corrupt file -> defaults
             s.loading = false;

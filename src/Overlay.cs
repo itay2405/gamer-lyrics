@@ -22,7 +22,8 @@ namespace GamerLyrics
     {
         readonly Settings s;
         internal readonly Grid grid = new Grid();
-        internal readonly StackPanel root = new StackPanel { Opacity = 0 };
+        internal readonly Grid root = new Grid { Opacity = 0 };
+        readonly StackPanel above = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom }, below = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
         internal readonly TextBlock info = Plain(), prev = Plain(), next = Plain(), hint = Plain();
         internal readonly StackPanel active = new StackPanel();
         internal readonly StackPanel dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
@@ -62,15 +63,18 @@ namespace GamerLyrics
             Title = "Gamer Lyrics";
             WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
             Topmost = true; ShowInTaskbar = false; ShowActivated = false; Focusable = false;
-            ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight;
+            ResizeMode = ResizeMode.NoResize; // fixed size: the current line never moves when other rows come and go
             Left = -10000; Top = -10000;
 
             for (int i = 0; i < 3; i++) dots.Children.Add(new Ellipse { Width = 12, Height = 12, Margin = new Thickness(7, 6, 7, 6), Fill = Brushes.White });
             active.RenderTransform = slide;
             hint.Text = "Drag to move  ·  double-click or right-click when done";
             hint.Margin = new Thickness(0, 10, 0, 0);
-            root.Children.Add(info); root.Children.Add(prev); root.Children.Add(active); root.Children.Add(dots); root.Children.Add(next); root.Children.Add(hint);
-            root.Margin = new Thickness(24, 16, 24, 16);
+            above.Children.Add(info); above.Children.Add(prev);
+            below.Children.Add(active); below.Children.Add(dots); below.Children.Add(next); below.Children.Add(hint);
+            root.RowDefinitions.Add(new RowDefinition()); root.RowDefinitions.Add(new RowDefinition());
+            Grid.SetRow(below, 1); root.Children.Add(above); root.Children.Add(below);
+            root.Margin = new Thickness(24, 0, 24, 0);
             grid.Children.Add(dragFrame); grid.Children.Add(root);
             Content = grid;
             TextOptions.SetTextRenderingMode(grid, TextRenderingMode.Grayscale); // ClearType can't blend on a transparent window
@@ -96,6 +100,7 @@ namespace GamerLyrics
             MouseRightButtonUp += (o, e) => { if (Dragging) EndDrag(); };
 
             timer.Tick += (o, e) => Tick();
+            CompositionTarget.Rendering += (o, e) => { if (animating) Sweep(); }; // word sweep at the display's refresh rate
             timer.Interval = TimeSpan.FromMilliseconds(33);
             timer.Start();
 
@@ -131,7 +136,8 @@ namespace GamerLyrics
             dragFrame.Stroke = new SolidColorBrush(Color.FromRgb(0xC2, 0x18, 0x3A));
             var scr = ScreenFor(s.Monitor);
             double scale = hwnd != IntPtr.Zero ? VisualTreeHelper.GetDpi(this).DpiScaleX : 1;
-            root.MaxWidth = scr.Bounds.Width / scale * s.Width;
+            Width = scr.Bounds.Width / scale * s.Width + 48;
+            Height = s.FontSize * 15 + 40; // half above the anchor, half below: room for wrapped lines, extras and the next line
             shown = null; // rebuild lines with the new style
             Tick();
             if (Showing) Fade(root, s.Opacity, 200);
@@ -170,7 +176,7 @@ namespace GamerLyrics
             double ax = b.Left + s.PosX * b.Width, ay = b.Top + s.PosY * b.Height;
             double x = s.Align == "Left" ? ax : s.Align == "Right" ? ax - w : ax - w / 2.0;
             double y = ay - h / 2.0;
-            x = Math.Max(b.Left, Math.Min(b.Right - w, x)); y = Math.Max(b.Top, Math.Min(b.Bottom - h, y));
+            x = Math.Max(b.Left, Math.Min(b.Right - w, x)); // vertically it may hang off-screen: the text itself stays put
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, (int)x, (int)y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         }
 
@@ -225,7 +231,7 @@ namespace GamerLyrics
                 BuildActive(song, f.Active);
                 if (lineChanged) SlideIn();
             }
-            foreach (var (text, sweep) in karaoke) text.Update(pos, sweep);
+            Sweep(pos);
 
             SetText(prev, s.ShowPrevious && f.Previous != null && f.Active.Count > 0 ? DisplayText(f.Previous) : "");
             SetText(next, s.ShowNext && f.Next != null ? DisplayText(f.Next) : "");
@@ -263,8 +269,17 @@ namespace GamerLyrics
             dragFrame.Visibility = Dragging ? Visibility.Visible : Visibility.Collapsed;
 
             // fast frames only while something animates; idle otherwise (cheap while gaming)
+            animating = !Instant && Showing && karaoke.Count > 0 && (Clock.Playing || demo);
             var want = TimeSpan.FromMilliseconds(Showing && (karaoke.Count > 0 || inter) && (Clock.Playing || demo) ? 33 : 150);
             if (timer.Interval != want) timer.Interval = want;
+        }
+
+        bool animating;
+        void Sweep(double? at = null)
+        {
+            bool demo = shownSong == Demo;
+            double pos = at ?? TestPos ?? (demo ? demoClock.Elapsed.TotalMilliseconds % 12500 : Clock.Now + s.OffsetFor(Song.track));
+            foreach (var (text, sweep) in karaoke) text.Update(pos, sweep);
         }
 
         string SongLine(bool justChanged, Song song)
@@ -292,7 +307,7 @@ namespace GamerLyrics
             var color = TextColor();
             var family = new FontFamily(s.Font);
             var weight = WeightOf(s.Weight);
-            active.Width = duet ? root.MaxWidth : double.NaN; // duets use the full width so singers can sit on opposite sides
+            active.Width = duet ? Width - 48 : double.NaN; // duets use the full width so singers can sit on opposite sides
 
             foreach (var l in lines)
             {
@@ -369,8 +384,8 @@ namespace GamerLyrics
         {
             if (Instant) return;
             slide.BeginAnimation(TranslateTransform.YProperty,
-                new DoubleAnimation(s.FontSize * 0.3, 0, TimeSpan.FromMilliseconds(300)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-            active.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, 1, TimeSpan.FromMilliseconds(260)));
+                new DoubleAnimation(s.FontSize * 0.35, 0, TimeSpan.FromMilliseconds(380)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+            active.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(320)) { EasingFunction = new QuadraticEase() });
         }
 
         // =====================================================================================
@@ -446,17 +461,29 @@ namespace GamerLyrics
             if (detach) { Content = null; InvalidateTree(grid); }
             try
             {
-                grid.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                var size = grid.DesiredSize;
-                grid.Arrange(new Rect(size)); grid.UpdateLayout();
+                var size = new Size(Width, Height);
+                if (detach) { grid.Measure(size); grid.Arrange(new Rect(size)); grid.UpdateLayout(); }
                 var dpi = VisualTreeHelper.GetDpi(grid);
                 var rtb = new RenderTargetBitmap(Math.Max(1, (int)(size.Width * dpi.DpiScaleX)), Math.Max(1, (int)(size.Height * dpi.DpiScaleY)),
                     dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
                 rtb.Render(grid);
-                var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(rtb));
+                var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(Crop(rtb)));
                 using (var ms = new MemoryStream()) { enc.Save(ms); return ms.ToArray(); }
             }
             finally { if (detach) Content = grid; }
+        }
+
+        /// <summary>Trims the empty transparent area around the text (keeps a small margin).</summary>
+        static BitmapSource Crop(BitmapSource b)
+        {
+            int w = b.PixelWidth, h = b.PixelHeight, x0 = w, y0 = h, x1 = -1, y1 = -1;
+            var px = new byte[w * h * 4]; b.CopyPixels(px, w * 4, 0);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+                    if (px[(y * w + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+            if (x1 < 0) return b;
+            const int pad = 16;
+            x0 = Math.Max(0, x0 - pad); y0 = Math.Max(0, y0 - pad); x1 = Math.Min(w - 1, x1 + pad); y1 = Math.Min(h - 1, y1 + pad);
+            return new CroppedBitmap(b, new Int32Rect(x0, y0, x1 - x0 + 1, y1 - y0 + 1));
         }
 
         static void InvalidateTree(DependencyObject d)

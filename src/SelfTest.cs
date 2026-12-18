@@ -31,7 +31,7 @@ namespace GamerLyrics
 
                 // ---- settings ----
                 var s = Settings.Load(path);
-                Check(s.Opacity == 0.3 && s.PosY == 0.5 && s.Enabled && s.ShowTitle && s.ShowArtist && s.Karaoke, "missing file -> defaults");
+                Check(s.Opacity == 0.3 && s.PosY == 0.5 && s.Enabled && s.ShowTitle && s.ShowArtist && s.Karaoke && s.KaraokeEstimate, "missing file -> defaults");
                 s.Opacity = 0.6; s.Romanize = "below"; s.Translate = "replace"; s.Font = "Georgia";
                 var r = Settings.Load(path);
                 Check(r.Opacity == 0.6 && r.Romanize == "below" && r.Translate == "replace" && r.Font == "Georgia", "save/load round trip (romanize and translate are separate)");
@@ -45,6 +45,10 @@ namespace GamerLyrics
                 File.WriteAllText(path, "{\"Position\":\"Upper\",\"Shadow\":false,\"Romanize\":\"below\"}");
                 var m = Settings.Load(path);
                 Check(m.PosY == 0.3 && m.Effect == "None" && m.Romanize == "below", "old settings format migrates");
+                File.WriteAllText(path, "{\"KaraokeEstimate\":false,\"Welcomed\":true}");
+                Check(Settings.Load(path).KaraokeEstimate, "1.0 files get the word sweep turned on once");
+                File.WriteAllText(path, "{\"KaraokeEstimate\":false,\"Schema\":2}");
+                Check(!Settings.Load(path).KaraokeEstimate, "a sweep turned off after 1.1 stays off");
                 File.Delete(path);
                 s = Settings.Load(path);
                 s.NudgeOffset("t1", 100); s.NudgeOffset("t1", 100); s.NudgeOffset("t2", -100);
@@ -143,7 +147,9 @@ namespace GamerLyrics
                 o.Receive(new Beat { track = "duet", rev = 1, playing = true, song = duet });
                 o.TestPos = 1950; o.Tick();
                 var k = (KaraokeText)Blocks(o)[0].Children[0];
-                Check(k.Inlines.Count == 4, "one run per word");
+                Check(k.Parts.Count == 4, "one element per word");
+                Check(k.Parts[1].Lift.Y < 0 && k.Parts[3].Lift.Y == 0, "sung words rise, unsung words wait");
+                Check(k.Parts[2].Text.Effect != null && k.Parts[3].Text.Effect == null && k.Parts[0].Text.Effect == null, "only the word being sung glows");
                 Check(Lit(k, 0) == 1 && Lit(k, 1) == 1 && Lit(k, 2) > 0 && Lit(k, 2) < 0.3 && Lit(k, 3) == 0, "karaoke sweep: sung / singing / unsung words");
                 Check(k.TextAlignment == TextAlignment.Left, "duet: first singer on the left");
                 File.WriteAllBytes(Path.Combine(dir, "render-karaoke.png"), o.Snapshot());
@@ -202,6 +208,13 @@ namespace GamerLyrics
                 Check(tray.menu.Items.OfType<ToolStripMenuItem>().Any(i => i.Text == "Settings…"), "menu has Settings…");
                 DrawMenu(tray.menu, Path.Combine(dir, "menu.png"));
 
+                // ---- steady: the window (and so the current line) never resizes with the content ----
+                double w0 = o.Width, h0 = o.Height;
+                s.Romanize = "below"; s.Translate = "below"; s.ShowPrevious = true; o.TestPos = 2600; o.Tick();
+                o.Osd("message"); o.TestPos = 12000; o.Tick();
+                Check(o.Width == w0 && o.Height == h0 && o.SizeToContent == SizeToContent.Manual, "window size doesn't follow the text (no jumping)");
+                s.Romanize = "off"; s.Translate = "off"; s.ShowPrevious = false; o.Osd("");
+
                 // ---- renders at every height preset ----
                 o.Receive(new Beat { track = idol.track, rev = 3, playing = true, song = idol }); o.TestPos = 2000;
                 foreach (var (name, y) in Settings.Presets)
@@ -239,6 +252,7 @@ namespace GamerLyrics
                 {
                     nav.IsChecked = true; w.UpdateLayout();
                     File.WriteAllBytes(Path.Combine(dir, $"settings-{nav.Name.Substring(3).ToLower()}.png"), Render((FrameworkElement)w.Content));
+                    File.WriteAllBytes(Path.Combine(dir, $"settings-{nav.Name.Substring(3).ToLower()}@2x.png"), Render((FrameworkElement)w.Content, 2)); // sharp marketing shots
                 }
                 Check(w.PageTitle.Text == "About" && w.SecAbout.Visibility == Visibility.Visible && w.SecAppearance.Visibility == Visibility.Collapsed, "settings navigation");
                 w.NavAppearance.IsChecked = true;
@@ -265,20 +279,20 @@ namespace GamerLyrics
         static List<StackPanel> Blocks(Overlay o) => o.active.Children.OfType<StackPanel>().ToList();
         static List<string> Lines(Overlay o) => Blocks(o).SelectMany(b => b.Children.OfType<TextBlock>()).Select(Text).ToList();
         static string ActiveText(Overlay o) => Lines(o).FirstOrDefault() ?? "";
-        static string Text(TextBlock t) => t.Inlines.Count > 0 ? string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text)) : t.Text;
+        static string Text(TextBlock t) => t.Inlines.Count > 0 ? string.Concat(t.Inlines.Select(i =>
+            i is System.Windows.Documents.Run r ? r.Text : i is System.Windows.Documents.InlineUIContainer c && c.Child is TextBlock w ? w.Text : "")) : t.Text;
 
         /// <summary>How much of word i is lit (0..1), read from its gradient brush.</summary>
         static double Lit(KaraokeText k, int i)
         {
-            var run = (System.Windows.Documents.Run)k.Inlines.ElementAt(i);
-            if (run.Foreground is LinearGradientBrush g) return Math.Max(0, Math.Min(1, g.GradientStops[2].Offset));
-            return 1;
+            return Math.Max(0, Math.Min(1, k.Parts[i].B.Offset));
         }
 
-        static byte[] Render(FrameworkElement e)
+        static byte[] Render(FrameworkElement e, double scale = 1)
         {
             var dpi = VisualTreeHelper.GetDpi(e);
-            var rtb = new RenderTargetBitmap((int)(e.ActualWidth * dpi.DpiScaleX), (int)(e.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            var rtb = new RenderTargetBitmap((int)(e.ActualWidth * dpi.DpiScaleX * scale), (int)(e.ActualHeight * dpi.DpiScaleY * scale),
+                dpi.PixelsPerInchX * scale, dpi.PixelsPerInchY * scale, PixelFormats.Pbgra32);
             rtb.Render(e);
             var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(rtb));
             using (var ms = new MemoryStream()) { enc.Save(ms); return ms.ToArray(); }

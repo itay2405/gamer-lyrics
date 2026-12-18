@@ -222,7 +222,7 @@
                   </Grid>
                   <Grid Style="{StaticResource Row}">
                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <StackPanel><TextBlock Style="{StaticResource Label}" Text="Estimated sweep for other songs"/><TextBlock Style="{StaticResource Desc}" Text="Most songs only have line timing. This guesses the pace across the line — off shows the whole line at once."/></StackPanel>
+                    <StackPanel><TextBlock Style="{StaticResource Label}" Text="Sweep songs without word timing"/><TextBlock Style="{StaticResource Desc}" Text="Most songs only have line timing, so the sweep is paced across the line. Off lights the whole line at once."/></StackPanel>
                     <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding KaraokeEstimate}"/>
                   </Grid>
                   <Grid Style="{StaticResource Row}">
