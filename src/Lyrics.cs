@@ -29,7 +29,15 @@ namespace GamerLyrics
         public string source { get; set; } = "";   // amll | spotify | lrclib | unsynced | none | loading | preview
         public string timing { get; set; } = "";   // word | line | none
         public List<Line> lines { get; set; } = new List<Line>();
-        [ScriptIgnore] public bool IsDuet => lines.Any(l => l.agent == "v2");
+        /// <summary>Two singers who each carry a real share of the song (a short part by a second voice stays centered).</summary>
+        [ScriptIgnore] public bool IsDuet
+        {
+            get
+            {
+                int a = lines.Count(l => l.agent == "v1"), b = lines.Count(l => l.agent == "v2");
+                return b > 0 && Math.Min(a, b) >= 0.2 * (a + b);
+            }
+        }
     }
     public class Beat
     {

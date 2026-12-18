@@ -31,7 +31,7 @@ namespace GamerLyrics
 
                 // ---- settings ----
                 var s = Settings.Load(path);
-                Check(s.Opacity == 0.3 && s.PosY == 0.5 && s.Enabled && s.ShowTitle && s.ShowArtist && s.Karaoke && s.KaraokeEstimate, "missing file -> defaults");
+                Check(s.Opacity == 0.3 && s.PosY == 0.5 && s.Enabled && s.ShowTitle && s.ShowArtist && s.Karaoke && !s.KaraokeEstimate && !s.ShowPrevious, "missing file -> defaults");
                 s.Opacity = 0.6; s.Romanize = "below"; s.Translate = "replace"; s.Font = "Georgia";
                 var r = Settings.Load(path);
                 Check(r.Opacity == 0.6 && r.Romanize == "below" && r.Translate == "replace" && r.Font == "Georgia", "save/load round trip (romanize and translate are separate)");
@@ -48,10 +48,10 @@ namespace GamerLyrics
                 File.WriteAllText(path, "{\"Effect\":\"Outline\",\"ShowNext\":false,\"Schema\":2}");
                 var fx = Settings.Load(path);
                 Check(fx.Outline && !fx.Shadow && !fx.Glow && fx.NextLines == 0, "1.1 single effect and next-line switch migrate");
-                File.WriteAllText(path, "{\"KaraokeEstimate\":false,\"Welcomed\":true}");
-                Check(Settings.Load(path).KaraokeEstimate, "1.0 files get the word sweep turned on once");
-                File.WriteAllText(path, "{\"KaraokeEstimate\":false,\"Schema\":2}");
-                Check(!Settings.Load(path).KaraokeEstimate, "a sweep turned off after 1.1 stays off");
+                File.WriteAllText(path, "{\"KaraokeEstimate\":true,\"Schema\":4}");
+                Check(!Settings.Load(path).KaraokeEstimate, "guessed word timing goes back to off once");
+                File.WriteAllText(path, "{\"KaraokeEstimate\":true,\"Schema\":5}");
+                Check(Settings.Load(path).KaraokeEstimate, "guessed word timing turned on after that stays on");
                 File.Delete(path);
                 s = Settings.Load(path);
                 s.NudgeOffset("t1", 100); s.NudgeOffset("t1", 100); s.NudgeOffset("t2", -100);
@@ -188,12 +188,24 @@ namespace GamerLyrics
                 o.TestPos = 5440; o.Tick(); // "together" is held for a second: letter by letter, as Spicy does
                 var held = (KaraokeText)Blocks(o).Last().Children[0];
                 Check(held.Parts[0].Letters && held.Parts[0].Units.Count == 8, "held word goes letter by letter");
-                Check(held.Parts[0].Units[0].B.Offset == 1 && held.Parts[0].Units[7].B.Offset == 0 && held.Parts[0].Units[3].Lift.Y < 0, "letters fill and rise one after another");
+                Check(held.Parts[0].Units[0].B.Offset == 1 && held.Parts[0].Units[7].B.Offset == 0 && held.Parts[0].Units[4].Lift.Y < 0, "letters fill and rise one after another");
                 Check(ActiveText(o).StartsWith("together now"), "letters still read as the word");
                 File.WriteAllBytes(Path.Combine(dir, "render-letters.png"), o.Snapshot());
                 s.LetterKaraoke = false; o.Tick();
                 Check(!((KaraokeText)Blocks(o).Last().Children[0]).Parts[0].Letters, "letter mode can be turned off");
                 s.LetterKaraoke = true;
+                // line timing only: no guessed words, the line fills top to bottom (Spicy)
+                var lt = Song(Ln(0, 4000, "v1", "only line timing here"), Ln(1000, 2000, "v2", "x"), Ln(4000, 5000, "v1", "and more"), Ln(5000, 6000, "v1", "of it"), Ln(6000, 7000, "v1", "still me"), Ln(7000, 8000, "v1", "the end")); lt.track = "lt";
+                Check(!lt.IsDuet, "one short line by a second voice isn't a duet");
+                o.Receive(new Beat { track = "lt", rev = 1, playing = true, song = lt }); o.TestPos = 2400; o.Tick();
+                var lk = (KaraokeText)Blocks(o)[0].Children[0];
+                Check(lk.TextAlignment == TextAlignment.Center, "a mostly-solo song stays centered");
+                Check(lk.Parts.All(p => Math.Abs(p.B.Offset - lk.Parts[0].B.Offset) < 1e-9) && lk.Parts[0].B.Offset > 0.5 && lk.Parts[0].B.Offset < 0.9
+                    && ((LinearGradientBrush)lk.Parts[0].Text.Foreground).EndPoint.Y == 1, "line-synced line fills top to bottom, all words together");
+                var syl = new KaraokeText(); syl.SetWords(new List<Word> { W(0, 300, "good"), W(300, 600, "byes "), W(600, 900, "now") }, Colors.White, 0.5);
+                Check(syl.Parts[0].Text.RenderTransformOrigin.X == 1 && syl.Parts[1].Text.RenderTransformOrigin.X == 0 && syl.Parts[2].Text.RenderTransformOrigin.X == 0.5,
+                    "syllables of one word shrink toward each other (no gap inside the word)");
+                o.Receive(new Beat { track = "duet", rev = 1, playing = true, song = duet });
                 s.Karaoke = false; o.TestPos = 1950; o.Tick();
                 k = (KaraokeText)Blocks(o)[0].Children[0];
                 Check(Lit(k, 3) == 1, "karaoke off -> whole line lit");

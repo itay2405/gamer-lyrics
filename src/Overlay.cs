@@ -373,7 +373,8 @@ namespace GamerLyrics
                 else if (rom && s.Romanize == "replace") mainWords = Engine.Spread(l.roman, l, true);
                 else mainWords = timed ? l.words : Engine.Spread(l.text, l, true);
 
-                block.Children.Add(Karaoke(mainWords, Fs, weight, family, color, align, sweep, 1));
+                var main = Karaoke(mainWords, Fs, weight, family, color, align, sweep, 1, !sweep && s.Karaoke ? l : null);
+                block.Children.Add(main);
                 if (s.BackgroundVocals && l.bg != null)
                 {
                     var bgLine = new Line { t = l.bg.t, e = l.bg.e, words = l.bg.words };
@@ -399,10 +400,11 @@ namespace GamerLyrics
             }
         }
 
-        KaraokeText Karaoke(IList<Word> words, double size, FontWeight weight, FontFamily family, Color color, TextAlignment align, bool sweep, double opacity)
+        KaraokeText Karaoke(IList<Word> words, double size, FontWeight weight, FontFamily family, Color color, TextAlignment align, bool sweep, double opacity, Line fill = null)
         {
             var k = new KaraokeText { FontSize = size, FontWeight = weight, FontFamily = family, Opacity = opacity, TextAlignment = align,
-                Rise = s.WordRise, Glows = s.WordGlow, Swell = s.WordSwell, LetterByLetter = s.LetterKaraoke && opacity >= 1 }; // backing vocals aren't split (as Spicy)
+                Rise = s.WordRise, Glows = s.WordGlow, Swell = s.WordSwell, LetterByLetter = s.LetterKaraoke && opacity >= 1, // backing vocals aren't split (as Spicy)
+                Fill = fill }; // line timing only: the line fills top to bottom, no guessing at words
             k.SetWords(words, color, s.Unsung);
             if (k.FlowDirection == FlowDirection.RightToLeft && align != TextAlignment.Center) // alignment is mirrored under RTL
                 k.TextAlignment = align == TextAlignment.Left ? TextAlignment.Right : TextAlignment.Left;

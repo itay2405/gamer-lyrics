@@ -46,7 +46,7 @@ namespace GamerLyrics
 
         // ---- lyrics ----
         public bool Karaoke { get => Get(true); set => Set(value); }                // word-by-word highlight when the lyrics have word timing
-        public bool KaraokeEstimate { get => Get(true); set => Set(value); }       // estimated sweep for line-synced lyrics
+        public bool KaraokeEstimate { get => Get(false); set => Set(value); }      // guessed word sweep for line-synced lyrics (off: the line fills, as Spicy)
         public double Unsung { get => Get(0.4); set => Set(Math.Round(Clamp(value, 0.1, 0.9), 2)); } // brightness of not-yet-sung words
         public bool WordRise { get => Get(true); set => Set(value); }                  // sung words lift slightly
         public bool WordGlow { get => Get(true); set => Set(value); }                  // the word being sung glows
@@ -58,7 +58,7 @@ namespace GamerLyrics
         public int NextLines { get => Get(1); set => Set((int)Clamp(value, 0, 3)); }   // upcoming lines shown under the current one
         public double NextSize { get => Get(0.95); set => Set(Math.Round(Clamp(value, 0.3, 1), 2)); }      // relative to the lyrics size
         public double NextOpacity { get => Get(0.5); set => Set(Math.Round(Clamp(value, 0.1, 1), 2)); }
-        public bool ShowPrevious { get => Get(true); set => Set(value); }
+        public bool ShowPrevious { get => Get(false); set => Set(value); }
         public double LineSpacing { get => Get(1.0); set => Set(Math.Round(Clamp(value, 0.5, 2.5), 2)); }
         public double ExtraSize { get => Get(0.58); set => Set(Math.Round(Clamp(value, 0.3, 1), 2)); }     // romanization, translation, backing vocals
         public bool BackgroundVocals { get => Get(true); set => Set(value); }
@@ -90,7 +90,7 @@ namespace GamerLyrics
         public bool Hotkeys { get => Get(true); set => Set(value); }
         public bool CheckUpdates { get => Get(true); set => Set(value); }
         public bool Welcomed { get => Get(false); set => Set(value); }
-        public int Schema { get => Get(4); set => Set(value); }                    // settings format: 2 = sweep on, 3 = stackable effects, 4 = Spicy look
+        public int Schema { get => Get(5); set => Set(value); }                    // settings format: 2 = sweep on, 3 = stackable effects, 4 = Spicy look
 
         // ---------------------------------------------------------------------------------
         public static readonly (string name, double y)[] Presets = { ("Top", 0.12), ("Upper", 0.3), ("Center", 0.5), ("Lower", 0.7), ("Bottom", 0.86) };
@@ -159,8 +159,6 @@ namespace GamerLyrics
                 // pre-1.0 previews stored a named position and a shadow on/off
                 if (raw.TryGetValue("Position", out var old) && !raw.ContainsKey(nameof(PosY)))
                     foreach (var (name, y) in Presets) if (name == old as string) s.PosY = y;
-                // before 1.1 every file saved the old "sweep off" default: turn the estimated word sweep on once
-                if (!raw.ContainsKey(nameof(Schema))) s.KaraokeEstimate = true;
                 // 1.0/1.1 had one effect at a time and a next-line switch
                 if (raw.TryGetValue("Effect", out var fx) && fx is string e && !raw.ContainsKey(nameof(Outline)))
                 { s.Shadow = e == "Shadow"; s.Outline = e == "Outline"; s.Glow = e == "Glow"; }
@@ -171,9 +169,10 @@ namespace GamerLyrics
                     if (s.Font == "Segoe UI") s.Font = DefaultFont;
                     if (s.Weight == "SemiBold") s.Weight = "Bold";
                     if (Math.Abs(s.NextSize - 0.58) < 0.001) s.NextSize = 0.95;
-                    if (!raw.ContainsKey(nameof(ShowPrevious)) || !s.ShowPrevious) s.ShowPrevious = true;
                 }
-                s.Schema = 4;
+                // guessed word timing lit the wrong words on line-synced songs: back to off for everyone once
+                if (!(raw.TryGetValue(nameof(Schema), out var sc5) && Convert.ToInt32(sc5) >= 5)) s.KaraokeEstimate = false;
+                s.Schema = 5;
             }
             catch { } // missing or corrupt file -> defaults
             s.loading = false;
