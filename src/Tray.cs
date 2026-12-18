@@ -22,22 +22,35 @@ namespace GamerLyrics
         string updateVersion;
         readonly bool test;
         SettingsWindow window;
-        readonly Timer clickTimer = new Timer { Interval = SystemInformation.DoubleClickTime };
+        readonly Timer clickTimer = new Timer { Interval = SystemInformation.DoubleClickTime }, health = new Timer { Interval = 5000 };
+        HoverCard card;
+        Action balloonAction;
+        bool warnedUnpatched; int unpatchedChecks; DateTime nextAutoRepair = DateTime.MinValue;
 
         public Tray(Settings settings, Overlay overlay, bool testMode = false)
         {
             s = settings; o = overlay; test = testMode;
-            icon = new NotifyIcon { Icon = AppIcon(), Text = "Gamer Lyrics", ContextMenuStrip = menu, Visible = !testMode };
+            // no Text: Windows' one-line tooltip would cover the hover card
+            icon = new NotifyIcon { Icon = AppIcon(), Text = "", ContextMenuStrip = menu, Visible = !testMode };
             menu.Renderer = new GothRenderer();
             menu.Font = new Font("Segoe UI", 10f);
             menu.Items.Add("…"); // a menu with no items never opens; rebuilt on every open
-            menu.Opening += (a, e) => { Build(); e.Cancel = false; };
+            menu.Opening += (a, e) => { card?.Dismiss(); Build(); e.Cancel = false; };
+            icon.MouseMove += (a, e) =>
+            {
+                if (test || menu.Visible) return;
+                if (card == null) card = new HoverCard(o, s);
+                card.Pop(() => TrayRect.Of(icon));
+            };
+            icon.MouseDown += (a, e) => card?.Dismiss();
             // single click toggles, double click opens settings (wait to tell them apart)
             clickTimer.Tick += (a, e) => { clickTimer.Stop(); Toggle(); };
             icon.MouseClick += (a, e) => { if (e.Button == MouseButtons.Left) clickTimer.Start(); };
             icon.MouseDoubleClick += (a, e) => { if (e.Button == MouseButtons.Left) { clickTimer.Stop(); OpenSettings(); } };
-            icon.BalloonTipClicked += (a, e) => { if (updateVersion != null) RunUpdate(); else OpenSettings(); };
-            o.SongChanged += UpdateTooltip;
+            icon.BalloonTipClicked += (a, e) => { var act = balloonAction ?? OpenSettings; balloonAction = null; act(); };
+            icon.BalloonTipClosed += (a, e) => balloonAction = null;
+            health.Tick += (a, e) => CheckHealth();
+            if (!test) health.Start();
             o.HotKey += OnHotKey;
 
             if (!s.Welcomed && !test)
@@ -47,6 +60,41 @@ namespace GamerLyrics
                     "Play a song in Spotify and the lyrics fade in. Double-click this icon for settings · Ctrl+Alt+L shows/hides.", ToolTipIcon.None);
             }
             if (s.CheckUpdates && !test) _ = CheckForUpdates(quiet: true);
+        }
+
+        void Balloon(string title, string text, Action onClick, ToolTipIcon kind = ToolTipIcon.None)
+        {
+            balloonAction = onClick;
+            icon.ShowBalloonTip(8000, title, text, kind);
+        }
+
+        // ---- Spotify updates switch Spicetify off: put it back -------------------------------
+        void CheckHealth()
+        {
+            if (Doctor.Busy || Doctor.SpicetifyExe() == null || !Doctor.SpotifyInstalled) return;
+            if (o.Connected || Doctor.Patched()) { unpatchedChecks = 0; warnedUnpatched = false; return; }
+            if (++unpatchedChecks < 3) return; // ~15 s: not while an installer is in the middle of applying
+            if (!Doctor.SpotifyRunning)
+            {
+                if (s.AutoRepair && DateTime.Now > nextAutoRepair) { nextAutoRepair = DateTime.Now.AddMinutes(30); _ = Repair(restart: false, quiet: true); }
+            }
+            else if (!warnedUnpatched)
+            {
+                warnedUnpatched = true;
+                Balloon("Spotify updated — lyrics are paused", "The update switched Spicetify off. Click to fix it now (Spotify restarts), or it's fixed for you next time Spotify closes.",
+                    () => _ = Repair(restart: true, quiet: false));
+            }
+        }
+
+        /// <summary>Re-applies Spicetify. Returns a message for the settings window.</summary>
+        public async Task<string> Repair(bool restart, bool quiet)
+        {
+            var (ok, log) = await Doctor.Repair(restart);
+            if (ok && quiet) return "Fixed.";
+            if (ok) { Balloon("Fixed", restart ? "Spicetify is back on — Spotify is restarting." : "Spicetify is back on.", null); return "Fixed."; }
+            try { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gamerlyrics-repair.log"), log); } catch { }
+            Balloon("Couldn't fix Spicetify automatically", "Click to run the Gamer Lyrics installer — it repairs Spotify, Spicetify and Spicy Lyrics.", Doctor.RunInstaller, ToolTipIcon.Warning);
+            return "Couldn't fix it automatically (log: %TEMP%\\gamerlyrics-repair.log). Try the installer.";
         }
 
         public static Icon AppIcon()
@@ -82,16 +130,18 @@ namespace GamerLyrics
             }
         }
 
-        public void OpenSettings()
+        public void OpenSettings() => OpenSettings(null);
+        public void OpenSettings(string page)
         {
             if (test) return;
             if (window == null)
             {
-                window = new SettingsWindow(s, o, () => CheckForUpdates(quiet: false));
+                window = new SettingsWindow(s, o, () => CheckForUpdates(quiet: false), r => Repair(r, quiet: false));
                 window.Closed += (a, e) => window = null;
                 window.Show();
             }
             if (window.WindowState == System.Windows.WindowState.Minimized) window.WindowState = System.Windows.WindowState.Normal;
+            if (page != null) window.Go(page);
             window.Activate();
         }
 
@@ -103,12 +153,15 @@ namespace GamerLyrics
             var song = o.Song;
 
             menu.Items.Add(Label("GAMER LYRICS", header: true));
-            if (!o.Connected) menu.Items.Add(Label("Waiting for Spotify — open it and play a song"));
+            if (!o.Connected) menu.Items.Add(Label(Doctor.SpotifyRunning ? "Spotify isn't connected" : "Waiting for Spotify"));
             else
             {
-                menu.Items.Add(Label(Trim(song.title != "" ? "♫  " + song.title + (song.artist != "" ? " — " + song.artist : "") : "Nothing playing", 56)));
-                menu.Items.Add(Label(SourceLabel(song)));
+                menu.Items.Add(Label(Trim(song.title != "" ? song.title + (song.artist != "" ? " — " + song.artist : "") : "Nothing playing", 56)));
+                if (SourceLabel(song) != "") menu.Items.Add(Label(SourceLabel(song)));
             }
+            var problem = Doctor.Problem(o);
+            if (problem != null) menu.Items.Add(Item("⚠  " + Trim(problem, 48) + "…", () => OpenSettings("Status"), tag: "warn"));
+            else if (!o.Connected && !Doctor.SpotifyRunning && Doctor.SpotifyInstalled) menu.Items.Add(Item("Open Spotify", Doctor.StartSpotify));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Item("Show lyrics", Toggle, s.Enabled, "Ctrl+Alt+L"));
             menu.Items.Add(Item("Romanization", () => s.Romanize = s.Romanize == "off" ? "below" : "off", s.Romanize != "off"));
@@ -124,7 +177,8 @@ namespace GamerLyrics
         {
             switch (song.source)
             {
-                case "amll": return song.timing == "word" ? "Word-synced karaoke · AMLL" : "Synced · AMLL";
+                case "spicy": return song.timing == "word" ? "Word-synced · Spicy Lyrics" : song.timing == "line" ? "Line-synced · Spicy Lyrics" : "Spicy Lyrics";
+                case "amll": return song.timing == "word" ? "Word-synced · AMLL" : "Line-synced · AMLL";
                 case "spotify": return "Line-synced · Spotify";
                 case "lrclib": return song.timing == "word" ? "Word-synced · LRCLIB" : "Line-synced · LRCLIB";
                 case "loading": return "Looking for lyrics…";
@@ -153,8 +207,6 @@ namespace GamerLyrics
         }
         static string Trim(string t, int n) => t.Length <= n ? t : t.Substring(0, n - 1) + "…";
 
-        void UpdateTooltip() =>
-            icon.Text = Trim(o.Song.title != "" ? "Gamer Lyrics · " + o.Song.title : "Gamer Lyrics", 63); // NotifyIcon limit
 
         // ---- updates -------------------------------------------------------------------------
         /// <summary>Returns a status message for the settings window.</summary>
@@ -174,19 +226,16 @@ namespace GamerLyrics
             if (latest == null) { if (quiet) return ""; throw new Exception("offline"); }
             if (latest <= Version.Parse(Program.Version)) return $"You're up to date (version {Program.Version}).";
             updateVersion = "v" + latest;
-            if (quiet) icon.ShowBalloonTip(8000, "Gamer Lyrics update available", $"Version {latest} is out — click here to update.", ToolTipIcon.Info);
+            if (quiet) Balloon("Gamer Lyrics update available", $"Version {latest} is out — click here to update.", RunUpdate, ToolTipIcon.Info);
             else RunUpdate();
             return $"Version {latest} is available — updating…";
         }
 
-        void RunUpdate() =>
-            Process.Start(new ProcessStartInfo("powershell.exe",
-                $"-NoProfile -ExecutionPolicy Bypass -Command \"irm https://github.com/{Program.Repo}/releases/latest/download/install.ps1 | iex\"")
-            { UseShellExecute = true });
+        void RunUpdate() => Doctor.RunInstaller();
 
         public void Notify(string title, string text) => icon.ShowBalloonTip(8000, title, text, ToolTipIcon.Warning);
 
-        public void Dispose() { window?.Close(); icon.Visible = false; icon.Dispose(); menu.Dispose(); clickTimer.Dispose(); }
+        public void Dispose() { window?.Close(); card?.Close(); icon.Visible = false; icon.Dispose(); menu.Dispose(); clickTimer.Dispose(); health.Dispose(); }
 
         // ---- goth menu theme --------------------------------------------------------------------
         class GothRenderer : ToolStripProfessionalRenderer
@@ -196,21 +245,20 @@ namespace GamerLyrics
             protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
             {
                 var tag = e.Item.Tag as string;
-                e.TextColor = tag == "header" ? Color.FromArgb(201, 71, 95) : e.Item.Enabled ? Color.FromArgb(238, 232, 243) : Color.FromArgb(156, 147, 168);
+                e.TextColor = tag == "header" ? Color.FromArgb(138, 133, 147) : tag == "warn" ? Color.FromArgb(240, 163, 180) : e.Item.Enabled ? Color.FromArgb(236, 234, 240) : Color.FromArgb(154, 151, 163);
                 base.OnRenderItemText(e);
             }
             protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
             {
                 var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-                var r = e.ImageRectangle; r.Inflate(1, 1);
-                using (var b = new SolidBrush(Accent)) g.FillEllipse(b, r);
-                using (var p = new Pen(Color.White, Math.Max(1.6f, r.Width / 8f)))
+                var r = e.ImageRectangle;
+                using (var p = new Pen(Color.FromArgb(236, 234, 240), Math.Max(1.6f, r.Width / 9f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                     g.DrawLines(p, new[] { new PointF(r.Left + r.Width * .28f, r.Top + r.Height * .52f), new PointF(r.Left + r.Width * .44f, r.Top + r.Height * .68f), new PointF(r.Left + r.Width * .74f, r.Top + r.Height * .34f) });
             }
         }
         class GothColors : ProfessionalColorTable
         {
-            static readonly Color Bg = Color.FromArgb(18, 14, 21), Hover = Color.FromArgb(46, 22, 34), Line = Color.FromArgb(48, 39, 54);
+            static readonly Color Bg = Color.FromArgb(23, 22, 27), Hover = Color.FromArgb(40, 37, 46), Line = Color.FromArgb(46, 43, 53);
             public override Color ToolStripDropDownBackground => Bg;
             public override Color ImageMarginGradientBegin => Bg;
             public override Color ImageMarginGradientMiddle => Bg;

@@ -32,15 +32,34 @@ namespace GamerLyrics
         public string Weight { get => Get("SemiBold"); set => Set(OneOf(value, "SemiBold", "Normal", "SemiBold", "Bold", "Black")); }
         public string Color { get => Get("#FFFFFF"); set => Set(ValidColor(value)); }
         public bool AlbumColor { get => Get(false); set => Set(value); }
-        public string Effect { get => Get("Shadow"); set => Set(OneOf(value, "Shadow", "None", "Shadow", "Outline", "Glow")); }
         public double Opacity { get => Get(0.3); set => Set(Math.Round(Clamp(value, 0.05, 1), 2)); }
+
+        // ---- effects (any combination) ----
+        public bool Shadow { get => Get(true); set => Set(value); }
+        public double ShadowStrength { get => Get(0.6); set => Set(Math.Round(Clamp(value, 0.1, 1), 2)); }
+        public bool Outline { get => Get(false); set => Set(value); }
+        public double OutlineWidth { get => Get(2.0); set => Set(Math.Round(Clamp(value, 1, 6), 1)); }
+        public bool Glow { get => Get(false); set => Set(value); }
+        public double GlowStrength { get => Get(0.6); set => Set(Math.Round(Clamp(value, 0.1, 1), 2)); }
+        public bool Backdrop { get => Get(false); set => Set(value); }                 // dark panel behind the text
+        public double BackdropOpacity { get => Get(0.45); set => Set(Math.Round(Clamp(value, 0.1, 0.9), 2)); }
 
         // ---- lyrics ----
         public bool Karaoke { get => Get(true); set => Set(value); }                // word-by-word highlight when the lyrics have word timing
         public bool KaraokeEstimate { get => Get(true); set => Set(value); }       // estimated sweep for line-synced lyrics
         public double Unsung { get => Get(0.4); set => Set(Math.Round(Clamp(value, 0.1, 0.9), 2)); } // brightness of not-yet-sung words
-        public bool ShowNext { get => Get(true); set => Set(value); }
+        public bool WordRise { get => Get(true); set => Set(value); }                  // sung words lift slightly
+        public bool WordGlow { get => Get(true); set => Set(value); }                  // the word being sung glows
+        public bool WordSwell { get => Get(true); set => Set(value); }                 // held notes grow a little
+        public bool Animations { get => Get(true); set => Set(value); }                // lines glide in and out
+
+        // ---- lines ----
+        public int NextLines { get => Get(1); set => Set((int)Clamp(value, 0, 3)); }   // upcoming lines shown under the current one
+        public double NextSize { get => Get(0.58); set => Set(Math.Round(Clamp(value, 0.3, 1), 2)); }      // relative to the lyrics size
+        public double NextOpacity { get => Get(0.5); set => Set(Math.Round(Clamp(value, 0.1, 1), 2)); }
         public bool ShowPrevious { get => Get(false); set => Set(value); }
+        public double LineSpacing { get => Get(1.0); set => Set(Math.Round(Clamp(value, 0.5, 2.5), 2)); }
+        public double ExtraSize { get => Get(0.58); set => Set(Math.Round(Clamp(value, 0.3, 1), 2)); }     // romanization, translation, backing vocals
         public bool BackgroundVocals { get => Get(true); set => Set(value); }
         public bool Duet { get => Get(true); set => Set(value); }                   // singers on opposite sides
         public bool Interlude { get => Get(true); set => Set(value); }              // countdown dots in instrumental breaks
@@ -55,6 +74,7 @@ namespace GamerLyrics
         public bool ShowTitle { get => Get(true); set => Set(value); }
         public bool ShowArtist { get => Get(true); set => Set(value); }
         public string SongInfo { get => Get("change"); set => Set(OneOf(value, "change", "change", "always")); }
+        public double InfoSize { get => Get(0.4); set => Set(Math.Round(Clamp(value, 0.25, 0.8), 2)); }
 
         // ---- timing ----
         public int OffsetMs { get => Get(0); set => Set((int)Clamp(value, -5000, 5000)); }   // + = lyrics earlier
@@ -63,10 +83,13 @@ namespace GamerLyrics
 
         // ---- behavior ----
         public bool OnlyOverFullscreen { get => Get(false); set => Set(value); }
+        public bool HideOverSpotify { get => Get(false); set => Set(value); }          // Spotify in front: its own lyrics are already there
+        public bool FadeNearCursor { get => Get(true); set => Set(value); }           // see what's under the lyrics when you point at it
+        public bool AutoRepair { get => Get(true); set => Set(value); }               // re-apply Spicetify after Spotify updates (while Spotify is closed)
         public bool Hotkeys { get => Get(true); set => Set(value); }
         public bool CheckUpdates { get => Get(true); set => Set(value); }
         public bool Welcomed { get => Get(false); set => Set(value); }
-        public int Schema { get => Get(2); set => Set(value); }                    // settings format; files without it predate 1.1
+        public int Schema { get => Get(3); set => Set(value); }                    // settings format: 2 = 1.1 (sweep on), 3 = stackable effects
 
         // ---------------------------------------------------------------------------------
         public static readonly (string name, double y)[] Presets = { ("Top", 0.12), ("Upper", 0.3), ("Center", 0.5), ("Lower", 0.7), ("Bottom", 0.86) };
@@ -131,9 +154,13 @@ namespace GamerLyrics
                 // pre-1.0 previews stored a named position and a shadow on/off
                 if (raw.TryGetValue("Position", out var old) && !raw.ContainsKey(nameof(PosY)))
                     foreach (var (name, y) in Presets) if (name == old as string) s.PosY = y;
-                if (raw.TryGetValue("Shadow", out var sh) && sh is bool b && !b && !raw.ContainsKey(nameof(Effect))) s.Effect = "None";
                 // before 1.1 every file saved the old "sweep off" default: turn the estimated word sweep on once
-                if (!raw.ContainsKey(nameof(Schema))) { s.KaraokeEstimate = true; s.Schema = 2; }
+                if (!raw.ContainsKey(nameof(Schema))) s.KaraokeEstimate = true;
+                // 1.0/1.1 had one effect at a time and a next-line switch
+                if (raw.TryGetValue("Effect", out var fx) && fx is string e && !raw.ContainsKey(nameof(Outline)))
+                { s.Shadow = e == "Shadow"; s.Outline = e == "Outline"; s.Glow = e == "Glow"; }
+                if (raw.TryGetValue("ShowNext", out var sn) && sn is bool next && !next && !raw.ContainsKey(nameof(NextLines))) s.NextLines = 0;
+                s.Schema = 3;
             }
             catch { } // missing or corrupt file -> defaults
             s.loading = false;

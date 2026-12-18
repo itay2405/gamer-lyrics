@@ -57,6 +57,8 @@ namespace GamerLyrics
             }
         }
 
+        public bool Rise = true, Glows = true, Swell = true; // word motion (settings > Karaoke)
+
         /// <summary>sweep = word-by-word; otherwise the whole line is lit once it starts.</summary>
         public void Update(double pos, bool sweep)
         {
@@ -71,10 +73,10 @@ namespace GamerLyrics
                 if (!sweep) { p.Lift.Y = 0; p.Grow.ScaleX = p.Grow.ScaleY = 1; p.Text.Effect = null; continue; }
 
                 double ease = f * f * (3 - 2 * f);
-                p.Lift.Y = -FontSize * 0.06 * ease;                                       // sung words rise
-                double swell = w.e - w.t > 900 ? 0.06 * Math.Sin(Math.PI * f) : 0;        // held notes swell
+                p.Lift.Y = Rise ? -FontSize * 0.06 * ease : 0;                            // sung words rise
+                double swell = Swell && w.e - w.t > 900 ? 0.06 * Math.Sin(Math.PI * f) : 0; // held notes swell
                 p.Grow.ScaleX = p.Grow.ScaleY = 1 + swell;
-                double glow = f <= 0 ? 0 : f < 1 ? Math.Min(1, f * 5) : Clamp(1 - (pos - w.e) / 450); // glow while singing, fade after
+                double glow = !Glows || f <= 0 ? 0 : f < 1 ? Math.Min(1, f * 5) : Clamp(1 - (pos - w.e) / 450); // glow while singing, fade after
                 if (glow > 0.02) { p.Glow.BlurRadius = FontSize * (0.3 + 0.25 * swell / 0.06); p.Glow.Opacity = 0.85 * glow; p.Text.Effect = p.Glow; }
                 else p.Text.Effect = null;
             }

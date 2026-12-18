@@ -90,7 +90,7 @@ namespace GamerLyrics
                     return new
                     {
                         version = Program.Version, connected = overlay.Connected, playing = overlay.Clock.Playing, pos = (int)overlay.Clock.Now,
-                        track = song.track, title = song.title, artist = song.artist, source = song.source, timing = song.timing,
+                        track = song.track, title = song.title, artist = song.artist, source = song.source, timing = song.timing, spicy = overlay.Spicy, patched = Doctor.Patched(),
                         lines = song.lines.Count, duet = song.IsDuet, rev = overlay.Rev, color = song.color,
                         active = f.Active.Select(l => new { l.text, l.roman, l.trans, l.agent, bg = l.bg?.text, timed = l.words != null }).ToArray(),
                         next = f.Next?.text, interlude = f.InterludeProgress, showing = overlay.Showing,

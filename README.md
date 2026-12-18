@@ -45,10 +45,13 @@ That's it. The installer installs [Spicetify](https://spicetify.app), or updates
 | 🔤 **Romanization** | Japanese (romaji), Korean, Chinese (pinyin), Russian and other Cyrillic, Greek, Thai… in Latin letters, under the lyrics or instead of them. |
 | 🌍 **Translation** | A separate switch: understand what you're singing, in 30+ languages. Songs already in your language are left alone. |
 | 👻 **Built for games** | Faded, click-through and always on top. It hides when you pause and costs almost nothing while you play. |
-| 🎛️ **Proper settings** | Font, size, weight, color (or match the album cover), glow/outline/shadow, opacity, position and display. Drag the lyrics anywhere with your mouse. |
+| 🎛️ **Proper settings** | Font, size, weight, color (or match the album cover), opacity, position and display. Shadow, outline, glow and a dark backdrop panel, in any combination. 0–3 upcoming lines with their own size and brightness. Drag the lyrics anywhere with your mouse. |
+| 🌊 **Smooth lines** | The upcoming line glides up into place while the one you just sang drifts away. The line on screen never jumps around. |
+| 🖱️ **Stays out of the way** | Lyrics fade when your mouse is over them. They can hide while Spotify is in front, or show only over fullscreen games. |
+| 🩺 **Self-repairing** | Spotify updates switch Spicetify off. Gamer Lyrics notices, fixes it quietly once Spotify is closed, or offers a one-click fix. **Status & help** checks Spotify, Spicetify and Spicy Lyrics, with a fix button for each. |
 | ⏱️ **Timing fixes** | Lyrics early or late? <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> nudges the current song, and the fix is remembered next time. There's also a global offset for Bluetooth delay. |
 | 🎵 **Song info** | Title and artist when a song starts, or the whole time. Each one can be turned off. |
-| 🔄 **Updates** | It tells you when a new version is out, and updating is one click. |
+| 🔄 **Updates** | It tells you when a new version is out, and updating is one click. Hover the tray icon for what's playing and where its lyrics came from. |
 
 <p align="center">
   <img src="docs/duet.png" alt="Duet: each singer on their own side" width="49%">
@@ -66,14 +69,16 @@ That's it. The installer installs [Spicetify](https://spicetify.app), or updates
   <img src="docs/menu.png" alt="Tray menu" width="22%">
 </p>
 
-| Section | What's in it |
+| Page | What's in it |
 |---|---|
-| **Appearance** | Font (every installed font), size, weight, readability effect (shadow / outline / glow), color or album color, opacity |
-| **Position** | Drag on screen, height presets, alignment, fine-tuning, max width, which display |
-| **Karaoke & lyrics** | Word highlight, estimated sweep, unsung brightness, next/previous line, backing vocals, duet layout, instrumental countdown, hide when paused, timing offset, per-song fixes |
-| **Languages** | Romanization (off / under / instead) and translation (off / under / instead + language), as separate settings |
-| **Song info** | Show title, show artist, when a song starts or always |
-| **Behavior** | Master switch, start with Windows, only over fullscreen games, hotkeys, updates, reset |
+| **Text** | Font (every installed font), size, weight, color or album color, opacity |
+| **Effects** | Shadow, outline and glow, each with its own strength, plus a dark backdrop panel. Combine any of them. |
+| **Position** | Drag on screen, height presets, alignment, display, fine-tuning, max width, line spacing |
+| **Lines & song info** | 0–3 upcoming lines (size, brightness), the line you just sang, title/artist and when to show them, their size |
+| **Karaoke** | Word highlight, sweep for line-timed songs, unsung brightness, word motion (rise, glow, swell), line glide, backing vocals, duets, instrumental countdown, timing offset, per-song fixes |
+| **Languages** | Romanization and translation (off / under / instead, each its own setting), target language, size of extra lines |
+| **Behavior** | Master switch, start with Windows, when to step aside (paused, mouse over, Spotify in front, fullscreen only), hotkeys, repair after Spotify updates, updates, reset |
+| **Status & help** | Live check of Spotify, Spicetify, the extension and Spicy Lyrics, with a fix button for each |
 
 ### ⌨️ Hotkeys (work inside games)
 
@@ -91,8 +96,9 @@ That's it. The installer installs [Spicetify](https://spicetify.app), or updates
 <summary><b>No lyrics appear</b></summary>
 
 - Is the tray icon there? If not, open **Gamer Lyrics** from the Start menu.
-- Right-click the tray icon. The top line says whether Spotify is connected and where the lyrics came from.
-- *Waiting for Spotify*: Spotify probably updated itself, which removes extensions. Run the install line again; it's safe to repeat.
+- Open **Settings → Status & help**. It checks Spotify, Spicetify, the extension and Spicy Lyrics, and has a fix button for anything that's off.
+- *Switched off by a Spotify update*: click **Fix** there (Spotify restarts). It's also fixed for you the next time Spotify is closed.
+- Still stuck? Run the install line again; it's safe to repeat.
 - *No lyrics found for this song*: none of the sources have synced lyrics for that track.
 </details>
 
@@ -105,7 +111,7 @@ Switch the game to **borderless** or **windowed fullscreen**. Exclusive fullscre
 <details>
 <summary><b>Lyrics are a bit early / late</b></summary>
 
-While the song plays, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>→</kbd> (earlier) or <kbd>←</kbd> (later). It's saved for that song. If every song is off (common with Bluetooth headphones), set **Offset for all songs** in Settings → Karaoke & lyrics.
+While the song plays, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>→</kbd> (earlier) or <kbd>←</kbd> (later). It's saved for that song. If every song is off (common with Bluetooth headphones), set **Offset for all songs** in Settings → Karaoke.
 </details>
 
 <details>

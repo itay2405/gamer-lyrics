@@ -21,6 +21,29 @@ namespace GamerLyrics
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
         [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+        [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
+        [StructLayout(LayoutKind.Sequential)] struct CURSORINFO { public int cbSize, flags; public IntPtr hCursor; public int x, y; }
+        [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CURSORINFO ci);
+
+        /// <summary>Screen position of the mouse, false when it's hidden (most games hide it while playing).</summary>
+        public static bool CursorVisible(out int x, out int y)
+        {
+            var ci = new CURSORINFO { cbSize = Marshal.SizeOf(typeof(CURSORINFO)) };
+            bool ok = GetCursorInfo(ref ci) && (ci.flags & 1) != 0;
+            x = ci.x; y = ci.y;
+            return ok;
+        }
+
+        /// <summary>Process name of the foreground window ("" if unknown).</summary>
+        public static string ForegroundProcessName()
+        {
+            try
+            {
+                GetWindowThreadProcessId(GetForegroundWindow(), out int pid);
+                using (var p = System.Diagnostics.Process.GetProcessById(pid)) return p.ProcessName;
+            }
+            catch { return ""; }
+        }
 
         /// <summary>True when the foreground window covers its whole monitor (a fullscreen or borderless game/video).</summary>
         public static bool ForegroundIsFullscreen()

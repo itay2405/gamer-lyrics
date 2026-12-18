@@ -1,7 +1,7 @@
 // Gamer Lyrics — Spicetify extension. https://github.com/itay2405/gamer-lyrics
 // Finds the best lyrics for the current song (word-synced when available), adds romanization and
 // translation, and streams them to the Gamer Lyrics overlay app (GamerLyrics.exe) on this PC.
-const GL_VERSION = "1.0.0";
+const GL_VERSION = "1.1.0";
 
 // ============================================================================
 // Pure helpers (unit-tested in extension/test.js)
@@ -280,8 +280,21 @@ function fromSpicy(d) {
 
 if (typeof module !== "undefined") module.exports = { fromSpicy, parseTime, parseXml, parseTtml, parseLrc, finishLineTimes, scriptKind, splitTranslation, pickTranslations, pickLrclib };
 else (function gamerLyrics() {
-  if (!window.Spicetify?.Player?.data || !Spicetify.CosmosAsync) return setTimeout(gamerLyrics, 300);
-  const P = Spicetify.Player;
+  // Spicetify.Player never initializes when Spotify starts hidden (minimized to tray): read the player itself
+  const api = () => window.Spicetify?.Player?.origin || window.Spicetify?.Platform?.PlayerAPI;
+  if (!api()?._state || !window.Spicetify.CosmosAsync) return setTimeout(gamerLyrics, 300);
+  const player = () => { // same math as Spicetify.Player.getProgress
+    const st = api()?._state;
+    if (!st) return null;
+    return { item: st.item, playing: !st.isPaused, pos: (st.isPaused ? 0 : Date.now() - st.timestamp) + (+st.positionAsOfTimestamp || 0), dur: +st.duration || 0 };
+  };
+  const started = Date.now();
+  const spicyState = () => { // tells the app why word timing may be missing
+    const g = window._spicy_lyrics;
+    if (g && "fullscreen" in g) return "on";        // set once its terms gate has passed
+    if (Date.now() - started < 20000) return "";    // still loading from the CDN
+    return g ? "terms" : "off";
+  };
   const OVERLAY = "http://localhost:61337/";
   const SPICY_CACHE = "SpicyLyrics_LyricsStore_g1";
   let song = { lines: [], source: "none", rev: 0 }, rev = 1;
@@ -306,7 +319,7 @@ else (function gamerLyrics() {
       if (!window.caches || !(await caches.has(SPICY_CACHE))) return null;
       const r = await (await caches.open(SPICY_CACHE)).match("/" + id);
       const c = r && await r.json();
-      if (!c || c.ExpiresAt < Date.now()) return null;
+      if (!c?.Content) return null; // expired entries are fine: timing doesn't go stale, and Spicy refreshes them on play
       const lines = fromSpicy(c.Content);
       return lines?.length ? { source: "spicy", timing: lines.some(l => l.words) ? "word" : "line", lines } : null;
     } catch { return null; }
@@ -374,10 +387,15 @@ else (function gamerLyrics() {
   }
 
   async function load() {
-    const item = P.data?.item, uri = item?.uri, m = item?.metadata || {};
+    const item = player()?.item, uri = item?.uri, m = item?.metadata || {};
     const s = song = { uri, lines: [], source: "loading", timing: "none", title: m.title || item?.name || "",
-      artist: m.artist_name || "", album: m.album_title || "", color: null, rev: ++rev };
-    if (!uri?.startsWith("spotify:track:")) { s.source = "none"; bump(s); return; }
+      artist: m.artist_name || item?.artists?.[0]?.name || "", album: m.album_title || "", color: null, image: imageUrl(item), rev: ++rev };
+    if (uri?.startsWith("spotify:local:")) { // your own files: LRCLIB by title and artist
+      const found = await lrclib(m, trackDuration(item));
+      if (s === song) { Object.assign(s, found || { source: "none" }); bump(s); extras(s); }
+      return;
+    }
+    if (!uri?.startsWith("spotify:track:")) { s.source = "none"; bump(s); return; } // ads, podcasts, nothing playing
     const id = uri.split(":")[2];
     albumColor(item).then(color => { if (s === song && color) { s.color = color; bump(s); } });
     const use = found => {
@@ -390,8 +408,8 @@ else (function gamerLyrics() {
     if (cached?.timing === "word") return use(cached);
     // Spicy Lyrics fetches on song change too: take its word timing when it lands, unless ours already has it
     (async () => {
-      for (let i = 0; i < 24 && s === song && s.timing !== "word"; i++) {
-        await new Promise(r => setTimeout(r, 500));
+      for (let i = 0; i < 40 && s === song && s.timing !== "word"; i++) {
+        await new Promise(r => setTimeout(r, i < 20 ? 500 : 1500)); // ~40 s: slow networks, Spicy still loading
         const sp = await spicy(id);
         if (sp && s === song && (sp.timing === "word" || !s.lines.length) && s.timing !== "word") return use(sp);
       }
@@ -400,11 +418,14 @@ else (function gamerLyrics() {
     if (s !== song || s.source === "spicy") return; // skipped meanwhile, or Spicy's lyrics already arrived
     use(found || { source: "none", timing: "none" });
   }
-  window.GamerLyrics = { version: GL_VERSION, song: () => song, settings: () => settings, reload: load, romanizer }; // for troubleshooting
-  P.addEventListener("songchange", load);
+  function imageUrl(item) {
+    const u = item?.images?.[0]?.url || item?.metadata?.image_large_url || item?.metadata?.image_url || "";
+    return u.startsWith("spotify:image:") ? "https://i.scdn.co/image/" + u.split(":")[2] : u.startsWith("https://") ? u : "";
+  }
+  window.GamerLyrics = { version: GL_VERSION, song: () => song, settings: () => settings, reload: load, romanizer, spicy: spicyState }; // for troubleshooting
   load();
 
-  const payload = () => ({ track: song.uri || "", title: song.title, artist: song.artist, album: song.album, color: song.color,
+  const payload = () => ({ track: song.uri || "", title: song.title, artist: song.artist, album: song.album, color: song.color, image: song.image,
     source: song.source, timing: song.timing,
     lines: song.lines.map(l => ({ t: l.t, e: l.e, agent: l.agent, text: l.text, words: l.words, roman: l.roman, trans: l.trans, bg: l.bg })) });
 
@@ -419,14 +440,16 @@ else (function gamerLyrics() {
       window.GamerLyrics.ticker = () => fallback ? "interval" : "worker";
     } catch { plain(); }
   }
-  P.addEventListener("onplaypause", () => setTimeout(beat)); // tell the overlay about pauses right away
+  try { Spicetify.Player.addEventListener("onplaypause", () => setTimeout(beat)); } catch {} // pauses reach the overlay right away
 
   async function beat() {
     if (busy) return;
     busy = true;
     try {
-      const msg = { v: GL_VERSION, track: song.uri || "", rev: song.rev, pos: Math.round(P.getProgress()), playing: P.isPlaying(),
-        dur: Math.round(P.getDuration() || 0) };
+      const p = player();
+      if ((p?.item?.uri || undefined) !== song.uri) load(); // song changed (polling works even when Spicetify's events don't)
+      const msg = { v: GL_VERSION, track: song.uri || "", rev: song.rev, pos: Math.round(p?.pos || 0), playing: !!p?.playing && !!song.uri,
+        dur: Math.round(p?.dur || 0), spicy: spicyState() };
       if (have !== song.rev) msg.song = payload(); // full lyrics only when the overlay doesn't have this version yet
       const r = await fetch(OVERLAY, { method: "POST", body: JSON.stringify(msg) });
       if (r.ok) {

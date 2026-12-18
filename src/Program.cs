@@ -6,7 +6,7 @@ namespace GamerLyrics
 {
     static class Program
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         public const string Repo = "itay2405/gamer-lyrics";
         public const int Port = 61337;
 
@@ -24,7 +24,8 @@ namespace GamerLyrics
 
             using (var mutex = new Mutex(true, "GamerLyrics.SingleInstance", out bool first))
             {
-                if (!first) return 0; // already running
+                var wake = new EventWaitHandle(false, EventResetMode.AutoReset, "GamerLyrics.OpenSettings");
+                if (!first) { wake.Set(); return 0; } // already running: it opens its settings
 
                 var app = CreateApp();
                 var settings = Settings.Load(Settings.DefaultPath);
@@ -37,6 +38,7 @@ namespace GamerLyrics
                     tray.Notify("Gamer Lyrics can't receive lyrics", $"Port {Port} is used by another program ({e.Message}).");
                 }
                 overlay.Show();
+                ThreadPool.RegisterWaitForSingleObject(wake, (st, timedOut) => app.Dispatcher.BeginInvoke(new Action(() => tray.OpenSettings())), null, -1, false);
                 app.Run();
                 server.Stop();
                 tray.Dispose();

@@ -40,7 +40,7 @@ function Scene($overlay, $out, [int]$w = 1280, [int]$h = 520) {
 Scene "$t\readme-karaoke.png" "$docs\karaoke.png"
 Scene "$t\readme-duet.png" "$docs\duet.png"
 Scene "$t\readme-languages.png" "$docs\languages.png"
-Copy-Item "$t\settings-karaoke.png" "$docs\settings.png"
-Copy-Item "$t\settings-languages.png" "$docs\settings-languages.png"
+Copy-Item "$t\settings-effects.png" "$docs\settings.png"
+Copy-Item "$t\settings-status.png" "$docs\settings-status.png"
 Copy-Item "$t\menu.png" "$docs\menu.png"
 Get-ChildItem $docs | Format-Table Name, Length

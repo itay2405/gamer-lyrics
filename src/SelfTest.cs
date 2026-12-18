@@ -44,7 +44,10 @@ namespace GamerLyrics
                     "out-of-range values clamped");
                 File.WriteAllText(path, "{\"Position\":\"Upper\",\"Shadow\":false,\"Romanize\":\"below\"}");
                 var m = Settings.Load(path);
-                Check(m.PosY == 0.3 && m.Effect == "None" && m.Romanize == "below", "old settings format migrates");
+                Check(m.PosY == 0.3 && !m.Shadow && !m.Outline && !m.Glow && m.Romanize == "below", "old settings format migrates");
+                File.WriteAllText(path, "{\"Effect\":\"Outline\",\"ShowNext\":false,\"Schema\":2}");
+                var fx = Settings.Load(path);
+                Check(fx.Outline && !fx.Shadow && !fx.Glow && fx.NextLines == 0, "1.1 single effect and next-line switch migrate");
                 File.WriteAllText(path, "{\"KaraokeEstimate\":false,\"Welcomed\":true}");
                 Check(Settings.Load(path).KaraokeEstimate, "1.0 files get the word sweep turned on once");
                 File.WriteAllText(path, "{\"KaraokeEstimate\":false,\"Schema\":2}");
@@ -81,6 +84,10 @@ namespace GamerLyrics
                 Check(Engine.At(song, 11000).InterludeProgress > brk.InterludeProgress, "countdown advances");
                 Check(Engine.At(song, 20000).Active.Count == 0 && Engine.At(song, 20000).Previous == song.lines[2], "after the end: nothing");
                 Check(Math.Abs(Engine.TimeAt(song.lines[0], 0, false) - 1000) < 1 && Engine.TimeAt(song.lines[0], 1, false) >= 2999, "TimeAt maps line ends");
+                var over = Song(Ln(1000, 3000, "v1", "first"), Ln(2500, 5000, "v1", "second"), Ln(5200, 7000, "v1", "third"), Ln(7200, 9000, "v1", "fourth"));
+                Check(Engine.At(over, 2400).Active.Single() == over.lines[0] && Engine.At(over, 2400).Next == over.lines[1], "overlapping line waits out its lead-in (no stacking)");
+                Check(Engine.At(over, 2600).Active.Single() == over.lines[1] && Engine.At(over, 2600).Next == over.lines[2], "overlapping line takes over once it starts");
+                Check(Engine.At(over, 2600, 3).Upcoming.SequenceEqual(over.lines.Skip(2)), "upcoming lines in order");
                 var spread = Engine.Spread("君の名前", song.lines[1], true);
                 Check(spread.Count == 4 && spread.All(w => w.e > w.t) && spread.Zip(spread.Skip(1), (a, x) => x.t >= a.t).All(z => z), "Spread: CJK per character, increasing times");
                 var rom = Engine.Spread("kimi no namae", song.lines[0], true);
@@ -91,7 +98,8 @@ namespace GamerLyrics
                 var tray = new Tray(s, o, testMode: true);
                 var idol = Song(
                     Ln(1000, 4000, "v1", "無敵の笑顔で荒らすメディア", null),
-                    Ln(4200, 7000, "v1", "知りたいその秘密ミステリアス", null));
+                    Ln(4200, 7000, "v1", "知りたいその秘密ミステリアス", null),
+                    Ln(7200, 9000, "v1", "抜けてるとこさえ彼女のエリア", null));
                 idol.track = "spotify:track:idol"; idol.title = "Idol"; idol.artist = "YOASOBI"; idol.source = "spotify"; idol.timing = "line";
                 idol.lines[0].roman = "muteki no egao de arasu media"; idol.lines[0].trans = "Media ravaged by an invincible smile";
                 idol.lines[1].roman = "shiritai sono himitsu misuteriasu"; idol.lines[1].trans = "That secret I want to know, mysterious";
@@ -118,9 +126,16 @@ namespace GamerLyrics
                 Check(Lines(o)[0].StartsWith("Media") && o.next.Text.StartsWith("That secret"), "translation replaces lyrics (and next line)");
                 s.Translate = "off"; s.Romanize = "replace"; o.Tick();
                 Check(Lines(o)[0].StartsWith("muteki") && o.next.Text.StartsWith("shiritai"), "romanization replaces lyrics");
-                s.Romanize = "off"; s.ShowNext = false; o.Tick();
-                Check(o.next.Text == "", "next line can be hidden");
-                s.ShowNext = true;
+                s.Romanize = "off"; s.NextLines = 0; o.Tick();
+                Check(o.next.Visibility != Visibility.Visible, "next line can be hidden");
+                s.NextLines = 2; o.Tick();
+                Check(o.upcoming.Children.OfType<TextBlock>().Count(t => t.Visibility == Visibility.Visible) == 2, "two upcoming lines");
+                s.NextSize = 0.8; o.Tick();
+                Check(Math.Abs(o.next.FontSize - Math.Round(s.FontSize * 0.8)) < 1, "upcoming line size follows its setting");
+                s.NextLines = 1; s.NextSize = 0.58;
+                s.Shadow = s.Outline = s.Glow = true; o.Tick();
+                Check(o.EffectLayers == 4, "shadow, outline and glow stack");
+                s.Outline = s.Glow = false;
 
                 o.Receive(new Beat { track = idol.track, pos = 2000, playing = false }); o.Tick();
                 Check(!o.Showing, "hidden when paused");
@@ -225,8 +240,11 @@ namespace GamerLyrics
                 }
                 s.PosY = 0.5; s.Romanize = "below"; s.Translate = "below"; s.Opacity = 1; o.Tick();
                 File.WriteAllBytes(Path.Combine(dir, "render-romanized-translated.png"), o.Snapshot());
-                s.Effect = "Glow"; s.Color = "#E0314F"; o.Tick();
+                s.Glow = true; s.Color = "#E0314F"; o.Tick();
                 File.WriteAllBytes(Path.Combine(dir, "render-glow.png"), o.Snapshot());
+                s.Glow = false; s.Outline = true; s.Backdrop = true; s.Color = "#FFFFFF"; o.Tick();
+                Check(o.TextBounds.Width > 0, "backdrop finds the text");
+                File.WriteAllBytes(Path.Combine(dir, "render-outline-backdrop.png"), o.Snapshot());
                 s.ResetToDefaults();
 
                 // README pictures: real overlay renders, brighter than the faded default so they read on a web page
@@ -241,21 +259,30 @@ namespace GamerLyrics
                 s.ResetToDefaults();
                 o.Receive(new Beat { track = idol.track, rev = 3, playing = true, song = idol }); s.Romanize = "below";
                 tray.Build(); DrawMenu(tray.menu, Path.Combine(dir, "menu.png"));
+                var hc = new HoverCard(o, s); hc.Refresh();
+                var hcc = (FrameworkElement)hc.Content; hcc.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); hcc.Arrange(new Rect(hcc.DesiredSize)); hcc.UpdateLayout();
+                File.WriteAllBytes(Path.Combine(dir, "hover-card.png"), Render((FrameworkElement)hc.Content));
+                Check(hc.Content is FrameworkElement, "tray hover card renders");
                 s.ResetToDefaults();
 
                 // ---- settings window (shown off-screen, never activated) ----
-                var w = new SettingsWindow(s, o, () => System.Threading.Tasks.Task.FromResult("ok"))
+                var w = new SettingsWindow(s, o, () => System.Threading.Tasks.Task.FromResult("ok"), r => System.Threading.Tasks.Task.FromResult("ok"))
                     { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false, ShowInTaskbar = false };
                 w.Show();
                 Check(o.Preview, "settings window turns on the live preview");
-                foreach (var nav in new[] { w.NavAppearance, w.NavPosition, w.NavKaraoke, w.NavLanguages, w.NavSong, w.NavBehavior, w.NavAbout })
+                foreach (var nav in new[] { w.NavText, w.NavEffects, w.NavLayout, w.NavLines, w.NavKaraoke, w.NavLanguages, w.NavBehavior, w.NavStatus })
                 {
                     nav.IsChecked = true; w.UpdateLayout();
                     File.WriteAllBytes(Path.Combine(dir, $"settings-{nav.Name.Substring(3).ToLower()}.png"), Render((FrameworkElement)w.Content));
                     File.WriteAllBytes(Path.Combine(dir, $"settings-{nav.Name.Substring(3).ToLower()}@2x.png"), Render((FrameworkElement)w.Content, 2)); // sharp marketing shots
                 }
-                Check(w.PageTitle.Text == "About" && w.SecAbout.Visibility == Visibility.Visible && w.SecAppearance.Visibility == Visibility.Collapsed, "settings navigation");
-                w.NavAppearance.IsChecked = true;
+                Check(w.PageTitle.Text == "Status & help" && w.SecStatus.Visibility == Visibility.Visible && w.SecText.Visibility == Visibility.Collapsed, "settings navigation");
+                Check(w.Checks.Children.Count >= 3, "status page lists Spotify, Spicetify and Spicy Lyrics");
+                w.Go("Lines"); s.NextLines = 0;
+                Check(!w.NextSizeRow.IsEnabled, "upcoming-line size is disabled while no lines are shown");
+                s.NextLines = 2; w.UpdateLayout();
+                Check(w.NextSizeRow.IsEnabled, "and enabled again");
+                w.Go("Text");
                 s.FontSize = 60;
                 Check(w.FontBox.SelectedValue as string == s.Font && w.FontBox.Items.Count > 10, "font list bound to the setting");
                 w.Close();
