@@ -20,6 +20,12 @@ Write-Host "   GAMER LYRICS  " -ForegroundColor White -BackgroundColor DarkMagen
 Write-Host "  sing along without leaving the game" -ForegroundColor Gray
 Write-Host ""
 
+# Spicetify refuses to run elevated (its installer even asks whether to abort), so stop here with a clear way forward
+$elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($elevated) {
+  Fail "This PowerShell window is running as administrator, and Spicetify won't work that way.`n     Open PowerShell normally (Start > type PowerShell > Enter, not 'Run as administrator') and paste the install line again."
+}
+
 # 1. Spotify desktop (Spicetify can't modify the Microsoft Store version)
 $spotifyExe = Join-Path $env:APPDATA "Spotify\Spotify.exe"
 if (-not (Test-Path $spotifyExe)) {

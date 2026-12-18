@@ -25,7 +25,7 @@ namespace GamerLyrics
         readonly Timer clickTimer = new Timer { Interval = SystemInformation.DoubleClickTime }, health = new Timer { Interval = 5000 };
         HoverCard card;
         Action balloonAction;
-        bool warnedUnpatched, warnedStore; int unpatchedChecks; DateTime nextAutoRepair = DateTime.MinValue;
+        bool warnedUnpatched, warnedStore, warnedTerms; int unpatchedChecks; DateTime nextAutoRepair = DateTime.MinValue;
 
         public Tray(Settings settings, Overlay overlay, bool testMode = false)
         {
@@ -79,6 +79,12 @@ namespace GamerLyrics
         // ---- Spotify updates switch Spicetify off: put it back -------------------------------
         void CheckHealth()
         {
+            if (o.Connected && o.Spicy == "terms" && !warnedTerms)
+            {
+                warnedTerms = true; // Spicy Lyrics asks once; until then it loads nothing, so songs get line timing only
+                Balloon("One click left: accept Spicy Lyrics' terms", "Spicy Lyrics shows its terms once in Spotify. Click here to open Spotify, then click Accept to turn on word-by-word timing.",
+                    Doctor.StartSpotify);
+            }
             if (!Doctor.SpotifyInstalled && Doctor.StoreSpotify && !warnedStore)
             {
                 warnedStore = true;
