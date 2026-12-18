@@ -255,11 +255,35 @@ async function translateSong(song, target) {
   if (picked) items.forEach(([obj], k) => obj.trans = picked[k]);
 }
 
-if (typeof module !== "undefined") module.exports = { parseTime, parseXml, parseTtml, parseLrc, finishLineTimes, scriptKind, splitTranslation, pickTranslations, pickLrclib };
+/**
+ * Lyrics Spicy Lyrics already loaded (its local cache, times in seconds) -> our lines (ms).
+ * "Syllable" lyrics carry real word/syllable timing; a syllable joins the next one when IsPartOfWord is set.
+ */
+function fromSpicy(d) {
+  const ms = x => Math.round(x * 1000);
+  const words = syl => syl.filter(x => x.Text?.trim()).map((x, i, a) => ({ t: ms(x.StartTime), e: ms(x.EndTime), x: x.Text + (x.IsPartOfWord || i === a.length - 1 ? "" : " ") }));
+  const roman = syl => !syl.some(x => x.TransliteratedText) ? "" :
+    tidy(syl.map(x => (x.TransliteratedText ?? x.Text) + ((x.TransliteratedIsPartOfWord ?? x.IsPartOfWord) ? "" : " ")).join(""));
+  if (d?.Type === "Syllable" && Array.isArray(d.Content)) return d.Content.filter(l => l.Lead?.Syllables?.some(x => x.Text?.trim())).map(l => {
+    const w = words(l.Lead.Syllables);
+    const bgSyl = (l.Background || []).flatMap(b => b.Syllables || []);
+    const bw = bgSyl.length ? words(bgSyl) : null;
+    if (bw) { bw[0].x = stripParens(bw[0].x); bw[bw.length - 1].x = stripParens(bw[bw.length - 1].x); }
+    return { t: ms(l.Lead.StartTime), e: ms(l.Lead.EndTime), agent: l.OppositeAligned ? "v2" : "v1", text: joinWords(w), words: w,
+      roman: roman(l.Lead.Syllables), trans: "", bg: bw?.length ? { t: bw[0].t, e: bw[bw.length - 1].e, text: joinWords(bw), words: bw, roman: "", trans: "" } : null };
+  });
+  if (d?.Type === "Line" && Array.isArray(d.Content)) return finishLineTimes(d.Content.filter(l => l.Text?.trim()).map(l => ({
+    t: ms(l.StartTime), e: ms(l.EndTime), agent: l.OppositeAligned ? "v2" : "v1", text: l.Text.trim(), words: null,
+    roman: (l.TransliteratedText || "").trim(), trans: "", bg: null })));
+  return null;
+}
+
+if (typeof module !== "undefined") module.exports = { fromSpicy, parseTime, parseXml, parseTtml, parseLrc, finishLineTimes, scriptKind, splitTranslation, pickTranslations, pickLrclib };
 else (function gamerLyrics() {
   if (!window.Spicetify?.Player?.data || !Spicetify.CosmosAsync) return setTimeout(gamerLyrics, 300);
   const P = Spicetify.Player;
   const OVERLAY = "http://localhost:61337/";
+  const SPICY_CACHE = "SpicyLyrics_LyricsStore_g1";
   let song = { lines: [], source: "none", rev: 0 }, rev = 1;
   let settings = { romanize: false, translate: "" }, have = -1, busy = false;
   const bump = s => { if (s === song) s.rev = ++rev; };
@@ -276,6 +300,16 @@ else (function gamerLyrics() {
       } catch {}
     }
     return null;
+  }
+  async function spicy(id) { // what Spicy Lyrics (if installed) already loaded for this track: real word timing for most songs
+    try {
+      if (!window.caches || !(await caches.has(SPICY_CACHE))) return null;
+      const r = await (await caches.open(SPICY_CACHE)).match("/" + id);
+      const c = r && await r.json();
+      if (!c || c.ExpiresAt < Date.now()) return null;
+      const lines = fromSpicy(c.Content);
+      return lines?.length ? { source: "spicy", timing: lines.some(l => l.words) ? "word" : "line", lines } : null;
+    } catch { return null; }
   }
   async function spotify(id) {
     try {
@@ -325,15 +359,17 @@ else (function gamerLyrics() {
     if (!s.lines.length) return;
     if (settings.romanize && !s.romanDone && !s.romanBusy) {
       s.romanBusy = true;
-      romanizeSong(s).then(() => { s.romanDone = true; bump(s); }, e => console.warn("[Gamer Lyrics] romanization failed", e))
-        .finally(() => s.romanBusy = false);
+      const lines = s.lines;
+      romanizeSong(s).then(() => { if (s.lines === lines) s.romanDone = true; bump(s); }, e => console.warn("[Gamer Lyrics] romanization failed", e))
+        .finally(() => { s.romanBusy = false; if (s.lines !== lines) extras(s); });
     }
     if (settings.translate && s.transLang !== settings.translate && !s.transBusy) {
       const target = settings.translate;
       s.transBusy = true;
       if (s.transLang) { for (const l of s.lines) { l.trans = ""; if (l.bg) l.bg.trans = ""; } bump(s); }
-      translateSong(s, target).then(() => { s.transLang = target; bump(s); }, e => console.warn("[Gamer Lyrics] translation failed", e))
-        .finally(() => { s.transBusy = false; if (settings.translate !== target) extras(s); });
+      const lines = s.lines;
+      translateSong(s, target).then(() => { if (s.lines === lines) s.transLang = target; bump(s); }, e => console.warn("[Gamer Lyrics] translation failed", e))
+        .finally(() => { s.transBusy = false; if (settings.translate !== target || s.lines !== lines) extras(s); });
     }
   }
 
@@ -342,12 +378,27 @@ else (function gamerLyrics() {
     const s = song = { uri, lines: [], source: "loading", timing: "none", title: m.title || item?.name || "",
       artist: m.artist_name || "", album: m.album_title || "", color: null, rev: ++rev };
     if (!uri?.startsWith("spotify:track:")) { s.source = "none"; bump(s); return; }
-    const [found, color] = await Promise.all([findLyrics(uri.split(":")[2], m, trackDuration(item)), albumColor(item)]);
-    if (s !== song) return; // skipped meanwhile
-    Object.assign(s, found || { source: "none", timing: "none" }, { color });
-    if (s.source === "amll" && settings.translate && s.lines.some(l => l.trans)) s.transLang = settings.translate;
-    bump(s);
-    extras(s);
+    const id = uri.split(":")[2];
+    albumColor(item).then(color => { if (s === song && color) { s.color = color; bump(s); } });
+    const use = found => {
+      Object.assign(s, found, { romanDone: false, transLang: undefined });
+      if (s.source === "amll" && settings.translate && s.lines.some(l => l.trans)) s.transLang = settings.translate;
+      bump(s); extras(s);
+    };
+    const cached = await spicy(id);
+    if (s !== song) return;
+    if (cached?.timing === "word") return use(cached);
+    // Spicy Lyrics fetches on song change too: take its word timing when it lands, unless ours already has it
+    (async () => {
+      for (let i = 0; i < 24 && s === song && s.timing !== "word"; i++) {
+        await new Promise(r => setTimeout(r, 500));
+        const sp = await spicy(id);
+        if (sp && s === song && (sp.timing === "word" || !s.lines.length) && s.timing !== "word") return use(sp);
+      }
+    })();
+    const found = (await findLyrics(id, m, trackDuration(item))) || cached;
+    if (s !== song || s.source === "spicy") return; // skipped meanwhile, or Spicy's lyrics already arrived
+    use(found || { source: "none", timing: "none" });
   }
   window.GamerLyrics = { version: GL_VERSION, song: () => song, settings: () => settings, reload: load, romanizer }; // for troubleshooting
   P.addEventListener("songchange", load);
@@ -357,7 +408,20 @@ else (function gamerLyrics() {
     source: song.source, timing: song.timing,
     lines: song.lines.map(l => ({ t: l.t, e: l.e, agent: l.agent, text: l.text, words: l.words, roman: l.roman, trans: l.trans, bg: l.bg })) });
 
-  setInterval(async () => {
+  // Chromium throttles page timers to ~once a minute once Spotify has been hidden (behind a game) for 5 minutes.
+  // A worker's timer isn't throttled that way, so it drives the heartbeat; plain setInterval if workers are blocked.
+  function every(ms, fn) {
+    let fallback = false;
+    const plain = () => { if (!fallback) { fallback = true; setInterval(fn, ms); } };
+    try {
+      const w = new Worker(URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${ms})`], { type: "text/javascript" })));
+      w.onmessage = fn; w.onerror = plain;
+      window.GamerLyrics.ticker = () => fallback ? "interval" : "worker";
+    } catch { plain(); }
+  }
+  P.addEventListener("onplaypause", () => setTimeout(beat)); // tell the overlay about pauses right away
+
+  async function beat() {
     if (busy) return;
     busy = true;
     try {
@@ -374,5 +438,6 @@ else (function gamerLyrics() {
       }
     } catch { have = -1; } // overlay app not running: resend the song when it comes back
     finally { busy = false; }
-  }, 100);
+  }
+  every(100, beat);
 })();

@@ -38,7 +38,7 @@ That's it. The installer sets up [Spicetify](https://spicetify.app) if you don't
 
 | | |
 |---|---|
-| 🎤 **Karaoke** | Words light up as they're sung, on songs with word-timed lyrics from the community [AMLL database](https://github.com/amll-dev/amll-ttml-db). Other songs show line by line, with an optional estimated sweep. |
+| 🎤 **Karaoke** | Words light up as they're sung. With [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) installed, Gamer Lyrics uses the word-timed lyrics it already loaded, which covers most songs. Without it, word timing comes from the community [AMLL database](https://github.com/amll-dev/amll-ttml-db), and other songs get a sweep paced across each line. |
 | 👥 **Duets** | Each singer gets their own side, and lines sung together sit in the middle. The next line shows on its singer's side too, so you always know whose part is coming. |
 | 🎶 **Backing vocals** | Ad-libs and background vocals appear in smaller italics under the main line. |
 | ⏳ **Instrumental countdown** | Three dots fill up during long breaks, so the next line never catches you off guard. |
@@ -145,7 +145,7 @@ Spotify ── Spicetify extension (gamer-lyrics.js) ──► http://localhost:
             finds lyrics, romanizes, translates          (this PC only)            karaoke timing, tray, settings
 ```
 
-- **The extension** runs inside Spotify. It looks for lyrics in this order: the AMLL TTML database (word-timed, duets, backing vocals), then Spotify's own synced lyrics, then [LRCLIB](https://lrclib.net). It romanizes and translates only when you turn that on. Every 100 ms it sends the playback position to the app, and it sends the lyrics only when they change.
+- **The extension** runs inside Spotify. It looks for lyrics in this order: what Spicy Lyrics already loaded, if you use it (read from its local cache in Spotify, never from its server), then the AMLL TTML database (word-timed, duets, backing vocals), then Spotify's own synced lyrics, then [LRCLIB](https://lrclib.net). It romanizes and translates only when you turn that on. Every 100 ms it sends the playback position to the app (from a worker, so it keeps going while Spotify is hidden behind a game), and it sends the lyrics only when they change.
 - **The app** (.NET Framework 4.8, already part of Windows 10/11, so there's nothing to install) keeps its own clock between reports, so the karaoke sweep is smooth. It draws a transparent, click-through window that re-asserts *always on top* every couple of seconds, because some games push themselves to the top.
 
 **Privacy:** the app listens only on this PC (localhost), rejects every web page except Spotify's, and contacts GitHub only to check for updates. Lyrics are looked up from inside Spotify. Translation, when enabled, sends the song's lyrics to Google Translate. No accounts, no analytics.
@@ -168,7 +168,7 @@ node tools\e2e.mjs                  # end-to-end against real Spotify (start it 
 
 ## 💀 Credits
 
-- Lyrics: [AMLL TTML Database](https://github.com/amll-dev/amll-ttml-db) (CC0), Spotify, [LRCLIB](https://lrclib.net)
+- Lyrics: [AMLL TTML Database](https://github.com/amll-dev/amll-ttml-db) (CC0), Spotify, [LRCLIB](https://lrclib.net), and your own [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) cache when it's installed
 - Romanization: [kuroshiro](https://github.com/hexenq/kuroshiro) + [kuromoji](https://github.com/takuyaa/kuromoji.js), [aromanize](https://github.com/fujaru/aromanize-js), [pinyin-pro](https://github.com/zh-lx/pinyin-pro) + [OpenCC](https://github.com/nk2028/opencc-js), [any-ascii](https://github.com/anyascii/anyascii)
 - Runs on [Spicetify](https://spicetify.app)
 - Inspired by the karaoke look of Apple Music and Spicy Lyrics. No code from them is used.

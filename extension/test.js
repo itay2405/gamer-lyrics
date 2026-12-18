@@ -1,6 +1,6 @@
 // Run: node extension/test.js
 const assert = require("assert");
-const { parseTime, parseTtml, parseLrc, scriptKind, splitTranslation, pickTranslations, pickLrclib } = require("./gamer-lyrics.js");
+const { fromSpicy, parseTime, parseTtml, parseLrc, scriptKind, splitTranslation, pickTranslations, pickLrclib } = require("./gamer-lyrics.js");
 
 // ---- time ----
 assert.strictEqual(parseTime("27.173"), 27173);
@@ -72,5 +72,34 @@ assert.deepStrictEqual(pickTranslations(["사랑해", "baby"], ["I love you", ""
 // ---- translation response splitting ----
 assert.deepStrictEqual(splitTranslation([[["Hello\n", "x"], ["World", "y"]], null, "ko"], 2), ["Hello", "World"]);
 assert.strictEqual(splitTranslation([[["Hello World", "x"]], null, "ko"], 2), null);
+
+// Spicy Lyrics cache -> lines: seconds -> ms, syllables joined into words, duet side, background vocals
+const sp = fromSpicy({ Type: "Syllable", Content: [
+  { Lead: { StartTime: 1, EndTime: 2.5, Syllables: [
+    { Text: "Lo", StartTime: 1, EndTime: 1.2, IsPartOfWord: true }, { Text: "ving", StartTime: 1.2, EndTime: 1.6, IsPartOfWord: false },
+    { Text: "you", StartTime: 1.6, EndTime: 2.5, IsPartOfWord: false }] },
+    Background: [{ StartTime: 2, EndTime: 2.4, Syllables: [{ Text: "(oh", StartTime: 2, EndTime: 2.2 }, { Text: "no)", StartTime: 2.2, EndTime: 2.4 }] }] },
+  { OppositeAligned: true, Lead: { StartTime: 3, EndTime: 4, Syllables: [{ Text: "  ", StartTime: 3, EndTime: 3.1 }, { Text: "Mine", StartTime: 3.1, EndTime: 4 }] } },
+  { Lead: { StartTime: 5, EndTime: 6, Syllables: [{ Text: " ", StartTime: 5, EndTime: 6 }] } }] });
+assert.strictEqual(sp.length, 2); // blank line dropped
+assert.strictEqual(sp[0].text, "Loving you");
+assert.deepStrictEqual(sp[0].words.map(w => [w.t, w.e, w.x]), [[1000, 1200, "Lo"], [1200, 1600, "ving "], [1600, 2500, "you"]]);
+assert.strictEqual(sp[0].agent, "v1"); assert.strictEqual(sp[1].agent, "v2");
+assert.strictEqual(sp[0].bg.text, "oh no"); assert.strictEqual(sp[0].bg.t, 2000);
+const spl = fromSpicy({ Type: "Line", Content: [{ Text: "a line", StartTime: 1, EndTime: 2 }, { Text: "", StartTime: 3, EndTime: 4 }] });
+assert.deepStrictEqual(spl.map(l => [l.t, l.e, l.text, l.words]), [[1000, 2000, "a line", null]]);
+assert.strictEqual(fromSpicy({ Type: "Static", Lines: [] }), null);
+assert.strictEqual(fromSpicy(undefined), null);
+
+// Spicy loader: never start a second copy
+const { spicyLoadedElsewhere } = require("./gamer-lyrics-spicy.js");
+const store = v => ({ getItem: () => v });
+const mk = JSON.stringify(["marketplace:installed:Spikerko/spicy-lyrics/./builds/spicy-lyrics.mjs"]);
+assert.strictEqual(spicyLoadedElsewhere({ extensions: ["gamer-lyrics.js", "gamer-lyrics-spicy.js"], custom_apps: [] }, store(null)), false);
+assert.strictEqual(spicyLoadedElsewhere({ extensions: ["spicy-lyrics.mjs"], custom_apps: [] }, store(null)), true);
+assert.strictEqual(spicyLoadedElsewhere({ extensions: [], custom_apps: ["marketplace"] }, store(mk)), true);
+assert.strictEqual(spicyLoadedElsewhere({ extensions: [], custom_apps: [] }, store(mk)), false); // Marketplace removed: its list is stale
+assert.strictEqual(spicyLoadedElsewhere({ extensions: [], custom_apps: ["marketplace"] }, store("[]")), false);
+assert.strictEqual(spicyLoadedElsewhere({ extensions: [], custom_apps: ["marketplace"] }, store("{bad")), false);
 
 console.log("extension tests: ok");
