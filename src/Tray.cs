@@ -25,7 +25,7 @@ namespace GamerLyrics
         readonly Timer clickTimer = new Timer { Interval = SystemInformation.DoubleClickTime }, health = new Timer { Interval = 5000 };
         HoverCard card;
         Action balloonAction;
-        bool warnedUnpatched; int unpatchedChecks; DateTime nextAutoRepair = DateTime.MinValue;
+        bool warnedUnpatched, warnedStore; int unpatchedChecks; DateTime nextAutoRepair = DateTime.MinValue;
 
         public Tray(Settings settings, Overlay overlay, bool testMode = false)
         {
@@ -79,6 +79,12 @@ namespace GamerLyrics
         // ---- Spotify updates switch Spicetify off: put it back -------------------------------
         void CheckHealth()
         {
+            if (!Doctor.SpotifyInstalled && Doctor.StoreSpotify && !warnedStore)
+            {
+                warnedStore = true;
+                Balloon("Spotify switched to its Store version — lyrics are off", "The Microsoft Store version can't run Gamer Lyrics. Click to put back the desktop version (you'll sign in to Spotify again).",
+                    Doctor.RunInstaller);
+            }
             if (Doctor.Busy || Doctor.SpicetifyExe() == null || !Doctor.SpotifyInstalled) return;
             if (o.Connected || Doctor.Patched()) { unpatchedChecks = 0; warnedUnpatched = false; return; }
             if (++unpatchedChecks < 3) return; // ~15 s: not while an installer is in the middle of applying

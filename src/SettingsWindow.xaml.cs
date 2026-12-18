@@ -215,9 +215,9 @@ namespace GamerLyrics
         {
             bool spotify = Doctor.SpotifyInstalled, running = Doctor.SpotifyRunning, spice = Doctor.SpicetifyExe() != null, patched = Doctor.Patched(), on = overlay.Connected;
             var rows = new List<(string title, string detail, string state, string action, Action act)>();
-            rows.Add(("Spotify", !spotify ? "The desktop app from spotify.com isn't installed (the Microsoft Store version can't be modded)." : running ? "Running." : "Installed, not running.",
-                !spotify ? "bad" : running ? "good" : "idle", !spotify ? "Get Spotify" : running ? null : "Open Spotify",
-                !spotify ? (Action)(() => Open("https://www.spotify.com/download/windows/")) : Doctor.StartSpotify));
+            rows.Add(("Spotify", !spotify ? (Doctor.StoreSpotify ? "You have the Microsoft Store version, which can't run the lyrics. Install puts back the desktop version." : "The desktop app isn't installed.") : running ? "Running." : "Installed, not running.",
+                !spotify ? "bad" : running ? "good" : "idle", !spotify ? "Install" : running ? null : "Open Spotify",
+                !spotify ? (Action)Doctor.RunInstaller : Doctor.StartSpotify));
             rows.Add(("Spicetify", !spice ? "Not installed — it's what lets Gamer Lyrics run inside Spotify." : "Installed" + (spicetifyVersion != null ? $" ({spicetifyVersion})." : "."),
                 spice ? "good" : "bad", spice ? null : "Install", Doctor.RunInstaller));
             if (spice && spotify)

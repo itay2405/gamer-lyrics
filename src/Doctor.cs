@@ -18,6 +18,8 @@ namespace GamerLyrics
         static string Apps => Path.Combine(AppData, "Spotify", "Apps");
 
         public static bool SpotifyInstalled => File.Exists(SpotifyExe);
+        /// <summary>The Microsoft Store Spotify (it can replace the desktop app by itself, e.g. with the Xbox Game Bar widget).</summary>
+        public static bool StoreSpotify => Directory.Exists(Path.Combine(Local, "Packages", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0"));
         public static bool SpotifyRunning => Process.GetProcessesByName("Spotify").Length > 0;
 
         public static string SpicetifyExe()
@@ -44,7 +46,7 @@ namespace GamerLyrics
 
         public static string Problem(Overlay o)
         {
-            if (!SpotifyInstalled) return "Spotify (desktop app from spotify.com) isn't installed";
+            if (!SpotifyInstalled) return StoreSpotify ? "Spotify switched to its Microsoft Store version, which can't run the lyrics" : "Spotify (desktop app from spotify.com) isn't installed";
             if (SpicetifyExe() == null) return "Spicetify isn't installed";
             if (!Patched()) return "Spotify updated and switched Spicetify off";
             if (o.Spicy == "terms") return "Spicy Lyrics is waiting for you to accept its terms in Spotify";

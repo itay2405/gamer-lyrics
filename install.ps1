@@ -24,11 +24,23 @@ Write-Host ""
 $spotifyExe = Join-Path $env:APPDATA "Spotify\Spotify.exe"
 if (-not (Test-Path $spotifyExe)) {
   if (Get-AppxPackage -Name "SpotifyAB.SpotifyMusic" -ErrorAction SilentlyContinue) {
-    Fail "You have the Microsoft Store version of Spotify, which Spicetify can't modify.`n     Uninstall it, install Spotify from https://www.spotify.com/download/windows/ , then run this again."
+    Warn "You have the Microsoft Store version of Spotify, which Spicetify can't modify."
+    $a = Read-Host "     Replace it with the desktop version from spotify.com? You'll sign in to Spotify again. [Y/n]"
+    if ($a -match '^\s*n') { Fail "Kept the Store version. Install Spotify from https://www.spotify.com/download/windows/ , then run this again." }
+    Get-Process Spotify -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-AppxPackage -Name "SpotifyAB.SpotifyMusic" | Remove-AppxPackage
+    Ok "Store version removed"
   }
-  Fail "Spotify isn't installed. Get it from https://www.spotify.com/download/windows/ , open it once, then run this again."
-}
-Ok "Spotify found"
+  Step "Installing Spotify (official installer from spotify.com)"
+  $setup = Join-Path $env:TEMP "SpotifySetup.exe"
+  Invoke-WebRequest "https://download.scdn.co/SpotifySetup.exe" -OutFile $setup -UseBasicParsing
+  $sig = Get-AuthenticodeSignature $setup
+  if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Spotify AB") { Remove-Item $setup; Fail "The Spotify installer's signature didn't check out. Get Spotify from https://www.spotify.com/download/windows/ , then run this again." }
+  Start-Process $setup "/silent"
+  for ($i = 0; $i -lt 120 -and -not ((Test-Path $spotifyExe) -and (Test-Path (Join-Path $env:APPDATA "Spotify\prefs"))); $i++) { Start-Sleep 2 }
+  if (-not (Test-Path $spotifyExe)) { Fail "Spotify didn't finish installing. Get it from https://www.spotify.com/download/windows/ , then run this again." }
+  Ok "Spotify installed (sign in when it opens)"
+} else { Ok "Spotify found" }
 
 # 2. Spicetify
 function Find-Spicetify {
