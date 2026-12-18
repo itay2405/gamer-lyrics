@@ -32,7 +32,10 @@ namespace GamerLyrics
             s = settings; o = overlay; test = testMode;
             // no Text: Windows' one-line tooltip would cover the hover card
             icon = new NotifyIcon { Icon = AppIcon(), Text = "", ContextMenuStrip = menu, Visible = !testMode };
-            menu.Renderer = new GothRenderer();
+            var renderer = new GothRenderer();
+            menu.Renderer = renderer;
+            menu.Padding = new Padding(0, 4, 0, 4);
+            menu.HandleCreated += (a, e) => renderer.NativeBorder = RoundCorners(menu.Handle);
             menu.Font = new Font("Segoe UI", 10f);
             menu.Items.Add("…"); // a menu with no items never opens; rebuilt on every open
             menu.Opening += (a, e) => { card?.Dismiss(); Build(); e.Cancel = false; };
@@ -95,6 +98,18 @@ namespace GamerLyrics
             try { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gamerlyrics-repair.log"), log); } catch { }
             Balloon("Couldn't fix Spicetify automatically", "Click to run the Gamer Lyrics installer — it repairs Spotify, Spicetify and Spicy Lyrics.", Doctor.RunInstaller, ToolTipIcon.Warning);
             return "Couldn't fix it automatically (log: %TEMP%\\gamerlyrics-repair.log). Try the installer.";
+        }
+
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
+        /// <summary>Windows 11: rounded menu corners and a matching border. False on Windows 10.</summary>
+        static bool RoundCorners(IntPtr h)
+        {
+            try
+            {
+                int round = 2, border = 55 << 16 | 45 << 8 | 48; // DWMWCP_ROUND; the menu's line color as COLORREF (0x00BBGGRR)
+                return DwmSetWindowAttribute(h, 33, ref round, 4) == 0 && DwmSetWindowAttribute(h, 34, ref border, 4) == 0;
+            }
+            catch { return false; }
         }
 
         public static Icon AppIcon()
@@ -190,7 +205,7 @@ namespace GamerLyrics
 
         ToolStripMenuItem Item(string text, Action onClick, bool check = false, string keys = null, string tag = null, bool bold = false)
         {
-            var i = new ToolStripMenuItem(text) { Checked = check, ShortcutKeyDisplayString = keys, Tag = tag, Padding = new Padding(0, 3, 0, 3) };
+            var i = new ToolStripMenuItem(text) { Checked = check, ShortcutKeyDisplayString = keys, Tag = tag, Padding = new Padding(0, 4, 0, 4) };
             if (bold) i.Font = new Font("Segoe UI Semibold", 10f);
             i.Click += (a, e) =>
             {
@@ -240,12 +255,42 @@ namespace GamerLyrics
         // ---- goth menu theme --------------------------------------------------------------------
         class GothRenderer : ToolStripProfessionalRenderer
         {
-            static readonly Color Accent = Color.FromArgb(177, 23, 59);
+            static readonly Color Bg = Color.FromArgb(23, 22, 27), Hover = Color.FromArgb(44, 41, 51), Line = Color.FromArgb(48, 45, 55);
+            internal bool NativeBorder; // Windows 11 draws a rounded border for us
             public GothRenderer() : base(new GothColors()) { RoundedEdges = false; }
+
+            // hover: a soft rounded pill inset from the edges, no hard outline
+            protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+            {
+                if (!e.Item.Selected || !e.Item.Enabled) return;
+                var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+                var r = new RectangleF(5, 1, e.Item.Width - 10, e.Item.Height - 2);
+                using (var path = Rounded(r, 5)) using (var b = new SolidBrush(Hover)) g.FillPath(b, path);
+            }
+            protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { }
+            protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) { using (var b = new SolidBrush(Bg)) e.Graphics.FillRectangle(b, e.AffectedBounds); }
+            protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+            {
+                if (NativeBorder) return;
+                using (var p = new Pen(Line)) e.Graphics.DrawRectangle(p, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+            }
+            protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+            {
+                int y = e.Item.Height / 2;
+                using (var p = new Pen(Line)) e.Graphics.DrawLine(p, 12, y, e.Item.Width - 12, y);
+            }
+            static GraphicsPath Rounded(RectangleF r, float rad)
+            {
+                var p = new GraphicsPath(); float d = rad * 2;
+                p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+                p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+                p.CloseFigure(); return p;
+            }
             protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
             {
                 var tag = e.Item.Tag as string;
-                e.TextColor = tag == "header" ? Color.FromArgb(138, 133, 147) : tag == "warn" ? Color.FromArgb(240, 163, 180) : e.Item.Enabled ? Color.FromArgb(236, 234, 240) : Color.FromArgb(154, 151, 163);
+                bool shortcut = e.Item is ToolStripMenuItem mi && mi.ShortcutKeyDisplayString != null && e.Text == mi.ShortcutKeyDisplayString;
+                e.TextColor = shortcut ? Color.FromArgb(120, 116, 128) : tag == "header" ? Color.FromArgb(138, 133, 147) : tag == "warn" ? Color.FromArgb(240, 163, 180) : e.Item.Enabled ? Color.FromArgb(236, 234, 240) : Color.FromArgb(154, 151, 163);
                 base.OnRenderItemText(e);
             }
             protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)

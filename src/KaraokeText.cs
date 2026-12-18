@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -9,22 +11,40 @@ using System.Windows.Media.Effects;
 namespace GamerLyrics
 {
     /// <summary>
-    /// A line whose words light up as they are sung, Spicy Lyrics style: each word is its own element with a soft
-    /// gradient sweep, rises slightly as it is sung, glows while it is being sung, and swells a little on held notes.
-    /// Words sit in InlineUIContainers so the line still wraps, aligns and flows right-to-left like normal text.
+    /// A line whose words light up as they are sung, with Spicy Lyrics' "Spring" motion: a soft gradient sweep, words
+    /// growing from 0.95 to a 1.04 peak and lifting a little while sung, a short glow, and words held for a second or
+    /// more animated letter by letter. Words sit in InlineUIContainers so the line still wraps, aligns and flows
+    /// right-to-left like normal text.
     /// </summary>
     public class KaraokeText : TextBlock
     {
-        const double Edge = 0.25; // soft edge of the sweep, as a fraction of the word
+        const double Edge = 0.2;            // soft edge of the sweep, as a fraction of the word (Spicy: 20%)
+        const double LetterMinMs = 1000;    // Spicy: words held this long go letter by letter
+        const double RefSize = 56;          // Spicy's lyrics size, for converting its pixel glow
 
+        /// <summary>One animated piece: a whole word, or one letter of a held word.</summary>
+        public class Unit
+        {
+            public TextBlock Text; public GradientStop A, B;
+            public TranslateTransform Lift; public ScaleTransform Grow; public DropShadowEffect Glow;
+            public double T, E, GlowEnd; public bool Letter;
+        }
         public class Part
         {
-            public Word W; public TextBlock Text; public GradientStop A, B;
-            public TranslateTransform Lift; public ScaleTransform Grow; public DropShadowEffect Glow;
+            public Word W; public List<Unit> Units = new List<Unit>();
+            public bool Letters => Units.Count > 1;
+            public TextBlock Text => Units[0].Text;
+            public TranslateTransform Lift => Units[0].Lift;
+            public GradientStop B => Units[Units.Count - 1].B;
         }
         public readonly List<Part> Parts = new List<Part>();
 
+        public bool Rise = true, Glows = true, Swell = true, LetterByLetter = true; // motion (settings > Karaoke)
+
         public KaraokeText() { TextWrapping = TextWrapping.Wrap; }
+
+        // Scripts whose letters join or stack: splitting them into separate elements would break the shaping
+        static readonly Regex NoSplit = new Regex(@"[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0EFF\u0F00-\u109F\u1780-\u17FF\uFB1D-\uFDFF\uFE70-\uFEFF\p{M}]");
 
         public void SetWords(IList<Word> words, Color color, double unsung)
         {
@@ -38,48 +58,108 @@ namespace GamerLyrics
                 string word = w.x.TrimEnd(), space = w.x.Substring(word.Length);
                 if (word != "")
                 {
-                    var a = new GradientStop(color, 0); var b = new GradientStop(dim, 0);
-                    var p = new Part
+                    var p = new Part { W = w };
+                    var letters = new List<string>();
+                    var it = StringInfo.GetTextElementEnumerator(word);
+                    while (it.MoveNext()) letters.Add((string)it.Current);
+                    UIElement el;
+                    if (LetterByLetter && w.e - w.t >= LetterMinMs && letters.Count >= 2 && letters.Count <= 16 && !NoSplit.IsMatch(word))
                     {
-                        W = w, A = a, B = b, Lift = new TranslateTransform(), Grow = new ScaleTransform(),
-                        Glow = new DropShadowEffect { ShadowDepth = 0, Color = color, Opacity = 0 },
-                        Text = new TextBlock
+                        var holder = new TextBlock();
+                        double step = (w.e - w.t) / letters.Count;
+                        for (int i = 0; i < letters.Count; i++)
                         {
-                            Text = word, RenderTransformOrigin = new Point(0.5, 0.75),
-                            Foreground = new LinearGradientBrush(new GradientStopCollection { new GradientStop(color, 0), a, b, new GradientStop(dim, 1) }, 0),
-                        },
-                    };
-                    p.Text.RenderTransform = new TransformGroup { Children = { p.Grow, p.Lift } };
-                    Inlines.Add(new InlineUIContainer(p.Text) { BaselineAlignment = BaselineAlignment.Baseline });
+                            var u = MakeUnit(letters[i], color, dim, rtl, w.t + i * step, w.t + (i + 1) * step, w.e, true);
+                            p.Units.Add(u);
+                            holder.Inlines.Add(new InlineUIContainer(u.Text) { BaselineAlignment = BaselineAlignment.Baseline });
+                        }
+                        el = holder;
+                    }
+                    else
+                    {
+                        var u = MakeUnit(word, color, dim, rtl, w.t, w.e, w.e, false);
+                        p.Units.Add(u);
+                        el = u.Text;
+                    }
+                    Inlines.Add(new InlineUIContainer(el) { BaselineAlignment = BaselineAlignment.Baseline });
                     Parts.Add(p);
                 }
                 if (space != "") Inlines.Add(new Run(space));
             }
         }
 
-        public bool Rise = true, Glows = true, Swell = true; // word motion (settings > Karaoke)
+        static Unit MakeUnit(string text, Color color, Color dim, bool rtl, double t, double e, double glowEnd, bool letter)
+        {
+            var a = new GradientStop(color, 0); var b = new GradientStop(dim, 0);
+            var brush = new LinearGradientBrush(new GradientStopCollection { new GradientStop(color, 0), a, b, new GradientStop(dim, 1) },
+                new Point(rtl ? 1 : 0, 0), new Point(rtl ? 0 : 1, 0)); // the sweep follows the reading direction
+            var u = new Unit
+            {
+                T = t, E = e, GlowEnd = glowEnd, Letter = letter, A = a, B = b, Lift = new TranslateTransform(), Grow = new ScaleTransform(),
+                Glow = new DropShadowEffect { ShadowDepth = 0, Color = Colors.White, Opacity = 0 },
+                Text = new TextBlock { Text = text, RenderTransformOrigin = new Point(0.5, 0.6), Foreground = brush },
+            };
+            u.Text.RenderTransform = new TransformGroup { Children = { u.Grow, u.Lift } };
+            return u;
+        }
+
+        // Spicy Lyrics' Spring curves (LyricsAnimator.ts): progress through the word -> value
+        static readonly double[,] WordScale = { { 0, 0.95 }, { 0.7, 1.04 }, { 1, 1 } };
+        static readonly double[,] LetterScale = { { 0, 0.95 }, { 0.7, 1.175 }, { 1, 1 } };
+        static readonly double[,] WordY = { { 0, 1 / 100.0 }, { 0.9, -1 / 60.0 }, { 1, 0 } };      // in ems
+        static readonly double[,] LetterY = { { 0, 1 / 100.0 }, { 0.9, -1 / 56.0 }, { 1, 0 } };
+        static readonly double[,] GlowCurve = { { 0, 0 }, { 0.15, 1 }, { 0.6, 1 }, { 1, 0 } };
 
         /// <summary>sweep = word-by-word; otherwise the whole line is lit once it starts.</summary>
         public void Update(double pos, bool sweep)
         {
+            bool lineLit = Parts.Count > 0 && pos >= Parts[0].W.t - Engine.LeadMs;
             foreach (var p in Parts)
-            {
-                var w = p.W;
-                double f;
-                if (!sweep) f = Parts.Count > 0 && pos >= Parts[0].W.t - Engine.LeadMs ? 1 : 0;
-                else f = w.e <= w.t ? (pos >= w.t ? 1 : 0) : Clamp((pos - w.t) / (w.e - w.t));
-                double edge = f * (1 + Edge) - Edge;
-                p.A.Offset = Clamp(edge); p.B.Offset = Clamp(edge + Edge);
-                if (!sweep) { p.Lift.Y = 0; p.Grow.ScaleX = p.Grow.ScaleY = 1; p.Text.Effect = null; continue; }
+                foreach (var u in p.Units)
+                {
+                    if (!sweep)
+                    {
+                        u.A.Offset = u.B.Offset = lineLit ? 1 : 0;
+                        u.Lift.Y = 0; u.Grow.ScaleX = u.Grow.ScaleY = 1; u.Text.Effect = null;
+                        continue;
+                    }
+                    double f = u.E <= u.T ? (pos >= u.T ? 1 : 0) : Clamp((pos - u.T) / (u.E - u.T));
+                    double fill = u.Letter && f > 0 && f < 1 ? Math.Sin(f * Math.PI / 2) : f;  // letters: easeSinOut, as Spicy
+                    double edge = fill * (1 + Edge) - Edge;
+                    u.A.Offset = Clamp(edge); u.B.Offset = Clamp(edge + Edge);
 
-                double ease = f * f * (3 - 2 * f);
-                p.Lift.Y = Rise ? -FontSize * 0.06 * ease : 0;                            // sung words rise
-                double swell = Swell && w.e - w.t > 900 ? 0.06 * Math.Sin(Math.PI * f) : 0; // held notes swell
-                p.Grow.ScaleX = p.Grow.ScaleY = 1 + swell;
-                double glow = !Glows || f <= 0 ? 0 : f < 1 ? Math.Min(1, f * 5) : Clamp(1 - (pos - w.e) / 450); // glow while singing, fade after
-                if (glow > 0.02) { p.Glow.BlurRadius = FontSize * (0.3 + 0.25 * swell / 0.06); p.Glow.Opacity = 0.85 * glow; p.Text.Effect = p.Glow; }
-                else p.Text.Effect = null;
-            }
+                    double scale = Swell ? At(u.Letter ? LetterScale : WordScale, f) : 1;
+                    u.Grow.ScaleX = u.Grow.ScaleY = scale;
+                    u.Lift.Y = Rise ? FontSize * At(u.Letter ? LetterY : WordY, f) * (u.Letter ? 2 : 1) : 0;
+
+                    // a word glows briefly; a letter glows from its start until the whole word is sung
+                    double g = !Glows ? 0 : u.Letter
+                        ? Math.Min(1, At(GlowCurve, u.GlowEnd <= u.T ? 1 : Clamp((pos - u.T) / (u.GlowEnd - u.T))))
+                        : At(GlowCurve, f);
+                    if (g > 0.02)
+                    {
+                        double k = FontSize / RefSize;
+                        u.Glow.BlurRadius = k * (u.Letter ? 4 + 8 * g : 4 + 2 * g) * 1.6;
+                        u.Glow.Opacity = Math.Min(1, g * (u.Letter ? 0.8 : 0.35) * 1.6); // a bit stronger than on Spotify's dark page: games are busier
+                        u.Text.Effect = u.Glow;
+                    }
+                    else u.Text.Effect = null;
+                }
+        }
+
+        /// <summary>Smooth piecewise curve through (time, value) keys, flat at each key (like a spring settling).</summary>
+        static double At(double[,] keys, double t)
+        {
+            int n = keys.GetLength(0);
+            if (t <= keys[0, 0]) return keys[0, 1];
+            for (int i = 1; i < n; i++)
+                if (t <= keys[i, 0])
+                {
+                    double x = (t - keys[i - 1, 0]) / (keys[i, 0] - keys[i - 1, 0]);
+                    x = x * x * (3 - 2 * x);
+                    return keys[i - 1, 1] + (keys[i, 1] - keys[i - 1, 1]) * x;
+                }
+            return keys[n - 1, 1];
         }
 
         static double Clamp(double v) => Math.Max(0, Math.Min(1, v));

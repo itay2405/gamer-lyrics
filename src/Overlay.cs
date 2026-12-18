@@ -53,7 +53,7 @@ namespace GamerLyrics
 
         // ui state
         public bool Instant;                    // self-test: no animations
-        public bool Preview { get; set; }       // settings window open: show a demo when nothing plays
+        public bool Preview { get; set; }       // settings window open: keep the current line up (even paused) to see changes
         public bool Dragging { get; private set; }
         public event Action DragEnded;
         internal bool Showing;
@@ -68,8 +68,6 @@ namespace GamerLyrics
         string osd = ""; DateTime osdUntil, infoUntil;
         bool fullscreenOk = true, spotifyFront; int ticks;
         IntPtr hwnd;
-        static readonly Song Demo = MakeDemo();
-        readonly System.Diagnostics.Stopwatch demoClock = System.Diagnostics.Stopwatch.StartNew();
 
         public Overlay(Settings settings)
         {
@@ -144,7 +142,7 @@ namespace GamerLyrics
                 t.FontFamily = family; t.Foreground = brush; t.FontWeight = FontWeights.Normal;
             }
             info.FontSize = Math.Max(12, Math.Round(Fs * s.InfoSize)); info.Opacity = 0.85; info.Margin = new Thickness(0, 0, 0, Fs * 0.22 * ls);
-            prev.FontSize = Math.Max(10, Math.Round(Fs * s.NextSize)); prev.Opacity = s.NextOpacity * 0.85; prev.Margin = new Thickness(0, 0, 0, Fs * 0.2 * ls);
+            prev.FontSize = Math.Max(10, Math.Round(Fs * s.NextSize)); prev.Opacity = s.NextOpacity; prev.Margin = new Thickness(0, 0, 0, Fs * 0.2 * ls);
             for (int i = 0; i < 3; i++)
             {
                 var t = i == 0 ? next : more[i - 1];
@@ -243,11 +241,10 @@ namespace GamerLyrics
             }
 
             var now = DateTime.Now;
-            bool live = Connected && (Clock.Playing || !s.HideWhenPaused) && Song.lines.Count > 0;
-            bool demo = (Preview || Dragging) && !(live && Clock.Playing);
-            var song = demo ? Demo : Song;
-            double pos = Position(demo);
-            var f = (live || demo) && s.Enabled ? Engine.At(song, pos, Math.Max(1, s.NextLines)) : new Frame();
+            bool live = Connected && (Clock.Playing || !s.HideWhenPaused || Preview || Dragging) && Song.lines.Count > 0;
+            var song = Song;
+            double pos = Position();
+            var f = live && s.Enabled ? Engine.At(song, pos, Math.Max(1, s.NextLines)) : new Frame();
             LastFrame = f;
 
             // ---- lines ----
@@ -303,8 +300,7 @@ namespace GamerLyrics
             // ---- song info / messages ----
             string top = "";
             if (now < osdUntil) top = osd;
-            else if (!demo && s.Enabled && Connected && (Clock.Playing || !s.HideWhenPaused) && Song.track != "" && (s.SongInfo == "always" || now < infoUntil)) top = SongLine(now < infoUntil, Song);
-            else if (demo && (s.ShowTitle || s.ShowArtist)) top = SongLine(false, Demo);
+            else if (s.Enabled && Connected && (Clock.Playing || !s.HideWhenPaused || Preview) && Song.track != "" && (s.SongInfo == "always" || now < infoUntil || Preview)) top = SongLine(now < infoUntil, Song);
             SetText(info, top);
             hint.Visibility = Dragging ? Visibility.Visible : Visibility.Collapsed;
 
@@ -321,17 +317,17 @@ namespace GamerLyrics
             backdrop.Opacity += (backdropTo - backdrop.Opacity) * (Instant ? 1 : 0.25);
 
             // fast frames only while something animates; idle otherwise (cheap while gaming)
-            animating = !Instant && Showing && karaoke.Count > 0 && (Clock.Playing || demo);
-            var want = TimeSpan.FromMilliseconds(Showing && (karaoke.Count > 0 || inter) && (Clock.Playing || demo) ? 33 : 150);
+            animating = !Instant && Showing && karaoke.Count > 0 && Clock.Playing;
+            var want = TimeSpan.FromMilliseconds(Showing && (karaoke.Count > 0 || inter) && Clock.Playing ? 33 : 150);
             if (timer.Interval != want) timer.Interval = want;
         }
 
-        double Position(bool demo) => TestPos ?? (demo ? demoClock.Elapsed.TotalMilliseconds % 12500 : Clock.Now + s.OffsetFor(Song.track));
+        double Position() => TestPos ?? Clock.Now + s.OffsetFor(Song.track);
 
         bool animating;
         void Sweep(double? at = null)
         {
-            double pos = at ?? Position(shownSong == Demo);
+            double pos = at ?? Position();
             foreach (var (text, sweep) in karaoke) text.Update(pos, sweep);
         }
 
@@ -406,7 +402,7 @@ namespace GamerLyrics
         KaraokeText Karaoke(IList<Word> words, double size, FontWeight weight, FontFamily family, Color color, TextAlignment align, bool sweep, double opacity)
         {
             var k = new KaraokeText { FontSize = size, FontWeight = weight, FontFamily = family, Opacity = opacity, TextAlignment = align,
-                Rise = s.WordRise, Glows = s.WordGlow, Swell = s.WordSwell };
+                Rise = s.WordRise, Glows = s.WordGlow, Swell = s.WordSwell, LetterByLetter = s.LetterKaraoke && opacity >= 1 }; // backing vocals aren't split (as Spicy)
             k.SetWords(words, color, s.Unsung);
             if (k.FlowDirection == FlowDirection.RightToLeft && align != TextAlignment.Center) // alignment is mirrored under RTL
                 k.TextAlignment = align == TextAlignment.Left ? TextAlignment.Right : TextAlignment.Left;
@@ -639,29 +635,6 @@ namespace GamerLyrics
         {
             if (d is UIElement u) u.InvalidateMeasure();
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) InvalidateTree(VisualTreeHelper.GetChild(d, i));
-        }
-
-        /// <summary>Song shown in the settings preview (and while dragging) when Spotify isn't playing.</summary>
-        static Song MakeDemo()
-        {
-            Line L(double t, double e, string agent, string text, string roman = "", string trans = "")
-            {
-                var l = new Line { t = t, e = e, agent = agent, text = text, roman = roman, trans = trans };
-                l.words = Engine.Spread(text, new Line { t = t + 250, e = e - 400 }, true);
-                return l;
-            }
-            var first = L(300, 3600, "v1", "This is how your lyrics will look");
-            first.bg = new Bg { t = 2700, e = 3400, text = "look", words = new List<Word> { new Word { t = 2700, e = 3400, x = "look" } } };
-            return new Song
-            {
-                track = "demo", title = "Preview", artist = "Gamer Lyrics", source = "preview", timing = "word",
-                lines = new List<Line> {
-                    first,
-                    L(4000, 7600, "v1", "君の名前を呼ぶよ", "kimi no namae wo yobu yo", "I'll call out your name"),
-                    L(8000, 11600, "v2", "Sing it back while you play"),
-                    L(12000, 12500, "v1", "One more time"),
-                },
-            };
         }
     }
 }

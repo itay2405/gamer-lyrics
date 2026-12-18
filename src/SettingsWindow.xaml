@@ -255,7 +255,7 @@
                     <TextBlock Style="{StaticResource Value}" Text="{Binding NextOpacity, Converter={StaticResource Pct}}"/>
                   </StackPanel>
                 </local:Row>
-                <local:Row Title="Show the line you just sang" Hint="Above the current line, styled like the upcoming ones.">
+                <local:Row Title="Show the line you just sang" Hint="Above the current line, styled like the upcoming ones — as in Spicy Lyrics.">
                   <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ShowPrevious}"/>
                 </local:Row>
               </StackPanel></Border>
@@ -303,14 +303,17 @@
 
               <TextBlock Style="{StaticResource Section}" Text="Motion"/>
               <Border Style="{StaticResource Group}"><StackPanel Style="{StaticResource Rows}">
-                <local:Row Title="Words rise as they're sung">
+                <local:Row Title="Held words light up letter by letter" Hint="Like Spicy Lyrics: words sung for a second or longer fill, rise and glow one letter at a time.">
+                  <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding LetterKaraoke}"/>
+                </local:Row>
+                <local:Row Title="Words lift as they're sung">
                   <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WordRise}"/>
+                </local:Row>
+                <local:Row Title="Words grow as they're sung" Hint="Waiting words sit slightly smaller, then pop to full size.">
+                  <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WordSwell}"/>
                 </local:Row>
                 <local:Row Title="The word being sung glows">
                   <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WordGlow}"/>
-                </local:Row>
-                <local:Row Title="Long notes swell">
-                  <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WordSwell}"/>
                 </local:Row>
                 <local:Row Title="Lines glide into place" Hint="The upcoming line moves up as the current one drifts away.">
                   <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Animations}"/>

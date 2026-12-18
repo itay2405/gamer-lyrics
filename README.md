@@ -38,7 +38,7 @@ That's it. The installer installs [Spicetify](https://spicetify.app), or updates
 
 | | |
 |---|---|
-| 🎤 **Karaoke** | Words light up as they're sung. With [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) installed, Gamer Lyrics uses the word-timed lyrics it already loaded, which covers most songs. Without it, word timing comes from the community [AMLL database](https://github.com/amll-dev/amll-ttml-db), and other songs get a sweep paced across each line. |
+| 🎤 **Karaoke** | Words light up as they're sung, with Spicy Lyrics' look and motion — held notes even fill letter by letter. With [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) installed, Gamer Lyrics uses the word-timed lyrics it already loaded, which covers most songs. Without it, word timing comes from the community [AMLL database](https://github.com/amll-dev/amll-ttml-db), and other songs get a sweep paced across each line. |
 | 👥 **Duets** | Each singer gets their own side, and lines sung together sit in the middle. The next line shows on its singer's side too, so you always know whose part is coming. |
 | 🎶 **Backing vocals** | Ad-libs and background vocals appear in smaller italics under the main line. |
 | ⏳ **Instrumental countdown** | Three dots fill up during long breaks, so the next line never catches you off guard. |
@@ -75,7 +75,7 @@ That's it. The installer installs [Spicetify](https://spicetify.app), or updates
 | **Effects** | Shadow, outline and glow, each with its own strength, plus a dark backdrop panel. Combine any of them. |
 | **Position** | Drag on screen, height presets, alignment, display, fine-tuning, max width, line spacing |
 | **Lines & song info** | 0–3 upcoming lines (size, brightness), the line you just sang, title/artist and when to show them, their size |
-| **Karaoke** | Word highlight, sweep for line-timed songs, unsung brightness, word motion (rise, glow, swell), line glide, backing vocals, duets, instrumental countdown, timing offset, per-song fixes |
+| **Karaoke** | Word highlight, sweep for line-timed songs, unsung brightness, letter-by-letter on held notes, word motion (lift, grow, glow), line glide, backing vocals, duets, instrumental countdown, timing offset, per-song fixes |
 | **Languages** | Romanization and translation (off / under / instead, each its own setting), target language, size of extra lines |
 | **Behavior** | Master switch, start with Windows, when to step aside (paused, mouse over, Spotify in front, fullscreen only), hotkeys, repair after Spotify updates, updates, reset |
 | **Status & help** | Live check of Spotify, Spicetify, the extension and Spicy Lyrics, with a fix button for each |

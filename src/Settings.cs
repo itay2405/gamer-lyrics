@@ -27,9 +27,9 @@ namespace GamerLyrics
         public double Width { get => Get(0.7); set => Set(Clamp(value, 0.3, 1)); }  // max text width, fraction of the monitor
 
         // ---- text ----
-        public string Font { get => Get("Segoe UI"); set => Set(string.IsNullOrWhiteSpace(value) ? "Segoe UI" : value); }
+        public string Font { get => Get(DefaultFont); set => Set(string.IsNullOrWhiteSpace(value) ? DefaultFont : value); }
         public double FontSize { get => Get(46.0); set => Set(Math.Round(Clamp(value, 16, 140))); }
-        public string Weight { get => Get("SemiBold"); set => Set(OneOf(value, "SemiBold", "Normal", "SemiBold", "Bold", "Black")); }
+        public string Weight { get => Get("Bold"); set => Set(OneOf(value, "Bold", "Normal", "SemiBold", "Bold", "Black")); }
         public string Color { get => Get("#FFFFFF"); set => Set(ValidColor(value)); }
         public bool AlbumColor { get => Get(false); set => Set(value); }
         public double Opacity { get => Get(0.3); set => Set(Math.Round(Clamp(value, 0.05, 1), 2)); }
@@ -50,14 +50,15 @@ namespace GamerLyrics
         public double Unsung { get => Get(0.4); set => Set(Math.Round(Clamp(value, 0.1, 0.9), 2)); } // brightness of not-yet-sung words
         public bool WordRise { get => Get(true); set => Set(value); }                  // sung words lift slightly
         public bool WordGlow { get => Get(true); set => Set(value); }                  // the word being sung glows
-        public bool WordSwell { get => Get(true); set => Set(value); }                 // held notes grow a little
+        public bool WordSwell { get => Get(true); set => Set(value); }                 // words grow from 0.95 to a small peak as they're sung
+        public bool LetterKaraoke { get => Get(true); set => Set(value); }             // words held 1 s+ light up letter by letter
         public bool Animations { get => Get(true); set => Set(value); }                // lines glide in and out
 
         // ---- lines ----
         public int NextLines { get => Get(1); set => Set((int)Clamp(value, 0, 3)); }   // upcoming lines shown under the current one
-        public double NextSize { get => Get(0.58); set => Set(Math.Round(Clamp(value, 0.3, 1), 2)); }      // relative to the lyrics size
+        public double NextSize { get => Get(0.95); set => Set(Math.Round(Clamp(value, 0.3, 1), 2)); }      // relative to the lyrics size
         public double NextOpacity { get => Get(0.5); set => Set(Math.Round(Clamp(value, 0.1, 1), 2)); }
-        public bool ShowPrevious { get => Get(false); set => Set(value); }
+        public bool ShowPrevious { get => Get(true); set => Set(value); }
         public double LineSpacing { get => Get(1.0); set => Set(Math.Round(Clamp(value, 0.5, 2.5), 2)); }
         public double ExtraSize { get => Get(0.58); set => Set(Math.Round(Clamp(value, 0.3, 1), 2)); }     // romanization, translation, backing vocals
         public bool BackgroundVocals { get => Get(true); set => Set(value); }
@@ -89,7 +90,7 @@ namespace GamerLyrics
         public bool Hotkeys { get => Get(true); set => Set(value); }
         public bool CheckUpdates { get => Get(true); set => Set(value); }
         public bool Welcomed { get => Get(false); set => Set(value); }
-        public int Schema { get => Get(3); set => Set(value); }                    // settings format: 2 = 1.1 (sweep on), 3 = stackable effects
+        public int Schema { get => Get(4); set => Set(value); }                    // settings format: 2 = sweep on, 3 = stackable effects, 4 = Spicy look
 
         // ---------------------------------------------------------------------------------
         public static readonly (string name, double y)[] Presets = { ("Top", 0.12), ("Upper", 0.3), ("Center", 0.5), ("Lower", 0.7), ("Bottom", 0.86) };
@@ -121,6 +122,10 @@ namespace GamerLyrics
         {
             try { System.Windows.Media.ColorConverter.ConvertFromString(v); return v; } catch { return "#FFFFFF"; }
         }
+        /// <summary>Closest installed match to Spicy Lyrics' font: Windows 11's display cut of Segoe UI.</summary>
+        public static readonly string DefaultFont =
+            System.Windows.Media.Fonts.SystemFontFamilies.Any(f => f.Source == "Segoe UI Variable Display") ? "Segoe UI Variable Display" : "Segoe UI";
+
         public static string DefaultLanguage()
         {
             var l = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
@@ -160,7 +165,15 @@ namespace GamerLyrics
                 if (raw.TryGetValue("Effect", out var fx) && fx is string e && !raw.ContainsKey(nameof(Outline)))
                 { s.Shadow = e == "Shadow"; s.Outline = e == "Outline"; s.Glow = e == "Glow"; }
                 if (raw.TryGetValue("ShowNext", out var sn) && sn is bool next && !next && !raw.ContainsKey(nameof(NextLines))) s.NextLines = 0;
-                s.Schema = 3;
+                // 1.1 moved the defaults to Spicy Lyrics' look: settings still at the old default follow
+                if (!(raw.TryGetValue(nameof(Schema), out var sc) && Convert.ToInt32(sc) >= 4))
+                {
+                    if (s.Font == "Segoe UI") s.Font = DefaultFont;
+                    if (s.Weight == "SemiBold") s.Weight = "Bold";
+                    if (Math.Abs(s.NextSize - 0.58) < 0.001) s.NextSize = 0.95;
+                    if (!raw.ContainsKey(nameof(ShowPrevious)) || !s.ShowPrevious) s.ShowPrevious = true;
+                }
+                s.Schema = 4;
             }
             catch { } // missing or corrupt file -> defaults
             s.loading = false;

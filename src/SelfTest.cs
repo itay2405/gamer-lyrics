@@ -163,8 +163,10 @@ namespace GamerLyrics
                 o.TestPos = 1950; o.Tick();
                 var k = (KaraokeText)Blocks(o)[0].Children[0];
                 Check(k.Parts.Count == 4, "one element per word");
-                Check(k.Parts[1].Lift.Y < 0 && k.Parts[3].Lift.Y == 0, "sung words rise, unsung words wait");
+                Check(k.Parts[3].Lift.Y > 0 && k.Parts[1].Lift.Y == 0 && ((ScaleTransform)((TransformGroup)k.Parts[3].Text.RenderTransform).Children[0]).ScaleX < 0.96,
+                    "unsung words wait a little lower and smaller, sung words settle (Spicy's Spring curves)");
                 Check(k.Parts[2].Text.Effect != null && k.Parts[3].Text.Effect == null && k.Parts[0].Text.Effect == null, "only the word being sung glows");
+                Check(k.Parts.All(p => !p.Letters), "short words aren't split into letters");
                 Check(Lit(k, 0) == 1 && Lit(k, 1) == 1 && Lit(k, 2) > 0 && Lit(k, 2) < 0.3 && Lit(k, 3) == 0, "karaoke sweep: sung / singing / unsung words");
                 Check(k.TextAlignment == TextAlignment.Left, "duet: first singer on the left");
                 File.WriteAllBytes(Path.Combine(dir, "render-karaoke.png"), o.Snapshot());
@@ -183,6 +185,15 @@ namespace GamerLyrics
                 s.Duet = false; o.TestPos = 4000; o.Tick();
                 Check(((TextBlock)Blocks(o).Last().Children[0]).TextAlignment == TextAlignment.Center, "duet layout can be turned off");
                 s.Duet = true;
+                o.TestPos = 5440; o.Tick(); // "together" is held for a second: letter by letter, as Spicy does
+                var held = (KaraokeText)Blocks(o).Last().Children[0];
+                Check(held.Parts[0].Letters && held.Parts[0].Units.Count == 8, "held word goes letter by letter");
+                Check(held.Parts[0].Units[0].B.Offset == 1 && held.Parts[0].Units[7].B.Offset == 0 && held.Parts[0].Units[3].Lift.Y < 0, "letters fill and rise one after another");
+                Check(ActiveText(o).StartsWith("together now"), "letters still read as the word");
+                File.WriteAllBytes(Path.Combine(dir, "render-letters.png"), o.Snapshot());
+                s.LetterKaraoke = false; o.Tick();
+                Check(!((KaraokeText)Blocks(o).Last().Children[0]).Parts[0].Letters, "letter mode can be turned off");
+                s.LetterKaraoke = true;
                 s.Karaoke = false; o.TestPos = 1950; o.Tick();
                 k = (KaraokeText)Blocks(o)[0].Children[0];
                 Check(Lit(k, 3) == 1, "karaoke off -> whole line lit");
@@ -259,6 +270,10 @@ namespace GamerLyrics
                 s.ResetToDefaults();
                 o.Receive(new Beat { track = idol.track, rev = 3, playing = true, song = idol }); s.Romanize = "below";
                 tray.Build(); DrawMenu(tray.menu, Path.Combine(dir, "menu.png"));
+                tray.menu.Show(-20000, -20000); // off-screen, to draw the hover state
+                tray.menu.Items.OfType<ToolStripMenuItem>().First(i => i.Text == "Translation").Select();
+                DrawMenu(tray.menu, Path.Combine(dir, "menu-hover.png"));
+                tray.menu.Close();
                 var hc = new HoverCard(o, s); hc.Refresh();
                 var hcc = (FrameworkElement)hc.Content; hcc.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); hcc.Arrange(new Rect(hcc.DesiredSize)); hcc.UpdateLayout();
                 File.WriteAllBytes(Path.Combine(dir, "hover-card.png"), Render((FrameworkElement)hc.Content));
@@ -278,7 +293,7 @@ namespace GamerLyrics
                 }
                 Check(w.PageTitle.Text == "Status & help" && w.SecStatus.Visibility == Visibility.Visible && w.SecText.Visibility == Visibility.Collapsed, "settings navigation");
                 Check(w.Checks.Children.Count >= 3, "status page lists Spotify, Spicetify and Spicy Lyrics");
-                w.Go("Lines"); s.NextLines = 0;
+                w.Go("Lines"); s.NextLines = 0; s.ShowPrevious = false;
                 Check(!w.NextSizeRow.IsEnabled, "upcoming-line size is disabled while no lines are shown");
                 s.NextLines = 2; w.UpdateLayout();
                 Check(w.NextSizeRow.IsEnabled, "and enabled again");
@@ -307,7 +322,7 @@ namespace GamerLyrics
         static List<string> Lines(Overlay o) => Blocks(o).SelectMany(b => b.Children.OfType<TextBlock>()).Select(Text).ToList();
         static string ActiveText(Overlay o) => Lines(o).FirstOrDefault() ?? "";
         static string Text(TextBlock t) => t.Inlines.Count > 0 ? string.Concat(t.Inlines.Select(i =>
-            i is System.Windows.Documents.Run r ? r.Text : i is System.Windows.Documents.InlineUIContainer c && c.Child is TextBlock w ? w.Text : "")) : t.Text;
+            i is System.Windows.Documents.Run r ? r.Text : i is System.Windows.Documents.InlineUIContainer c && c.Child is TextBlock w ? Text(w) : "")) : t.Text;
 
         /// <summary>How much of word i is lit (0..1), read from its gradient brush.</summary>
         static double Lit(KaraokeText k, int i)
