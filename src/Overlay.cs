@@ -62,7 +62,7 @@ namespace GamerLyrics
         internal Rect TextBounds = Rect.Empty;
         internal int EffectLayers => new UIElement[] { root, outlineHost, shadowHost, glowHost }.Count(e => e.Effect != null);   // where the text is, in window coordinates (backdrop, cursor fade)
         List<Line> shown = new List<Line>();
-        Line shownNext;
+        Line shownNext; double? slideNextFrom;
         Song shownSong; int shownSettings = -1, settingsVersion;
         readonly List<(KaraokeText text, bool sweep)> karaoke = new List<(KaraokeText, bool)>();
         string osd = ""; DateTime osdUntil; internal DateTime infoUntil;
@@ -92,6 +92,7 @@ namespace GamerLyrics
             grid.Children.Add(backdrop); grid.Children.Add(dragFrame); grid.Children.Add(fader);
             Content = grid;
             TextOptions.SetTextRenderingMode(grid, TextRenderingMode.Grayscale); // ClearType can't blend on a transparent window
+            TextOptions.SetTextHintingMode(grid, TextHintingMode.Animated); // the default has no vertical smoothing: stair-steps on curves
 
             SourceInitialized += (o, e) =>
             {
@@ -141,6 +142,7 @@ namespace GamerLyrics
             {
                 t.FontFamily = family; t.Foreground = brush; t.FontWeight = FontWeights.Normal;
             }
+            foreach (var t in more.Concat(new[] { next, prev })) t.FontWeight = WeightOf(s.Weight); // same letters as the current line, so nothing jumps when one becomes the other
             info.FontSize = Math.Max(12, Math.Round(Fs * s.InfoSize)); info.Opacity = 0.85; info.Margin = new Thickness(0, 0, 0, Fs * 0.22 * ls);
             prev.FontSize = Math.Max(10, Math.Round(Fs * s.NextSize)); prev.Opacity = s.NextOpacity; prev.Margin = new Thickness(0, 0, 0, Fs * 0.2 * ls);
             for (int i = 0; i < 3; i++)
@@ -253,19 +255,23 @@ namespace GamerLyrics
             {
                 var before = shownSong == song && shownSettings == settingsVersion ? shown : null;
                 var wasNext = shownNext;
-                bool animate = !Instant && s.Animations && before != null && f.Active.Count > 0;
+                bool animate = !Instant && s.Animations && before != null;
                 bool replaced = animate && before.Count > 0 && !f.Active.Intersect(before).Any();
-                double oldHeight = active.ActualHeight;
-                if (replaced && oldHeight > 0) Ghost();
+                bool nextUp = animate && wasNext != null && upcoming.Visibility == Visibility.Visible && next.Visibility == Visibility.Visible;
+                double nextY = nextUp ? next.TranslatePoint(new Point(), below).Y : 0; // where the waiting line is right now
+                if (replaced) Ghost(active);
+                if (animate && dots.Visibility == Visibility.Visible) Ghost(dots);
                 shown = f.Active.ToList(); shownSong = song; shownSettings = settingsVersion;
                 BuildActive(song, f.Active, before);
-                if (animate && (replaced || before.Count == 0))
+                if (animate && f.Active.Count > 0 && (replaced || before.Count == 0))
                 {
                     // the line that was waiting underneath glides up into place; anything else rises in
-                    bool glide = wasNext != null && f.Active.Contains(wasNext) && upcoming.Visibility == Visibility.Visible && next.Visibility == Visibility.Visible;
-                    Enter(glide ? oldHeight + next.Margin.Top : Fs * 0.35, glide ? next.FontSize / Fs : 1, glide ? next.Opacity : 0);
-                    Appear(upcoming); if (s.ShowPrevious) Appear(prev);
+                    bool glide = nextUp && f.Active.Contains(wasNext);
+                    Enter(glide ? nextY : Fs * 0.35, glide ? next.FontSize / Fs : 1, glide ? next.Opacity * upcoming.Opacity : 0);
+                    if (s.ShowPrevious) Appear(prev);
                 }
+                if (animate && f.Next != wasNext) Appear(upcoming);
+                else if (nextUp) slideNextFrom = nextY; // same line, new place (a break starts or ends): move it, don't jump
             }
             Sweep(pos);
             shownNext = f.Next;
@@ -284,6 +290,7 @@ namespace GamerLyrics
 
             // ---- interlude countdown ----
             bool inter = s.Interlude && f.InterludeProgress >= 0;
+            if (inter && dots.Visibility != Visibility.Visible && !Instant && s.Animations) Appear(dots);
             dots.Visibility = inter ? Visibility.Visible : Visibility.Collapsed;
             if (inter)
             {
@@ -296,6 +303,13 @@ namespace GamerLyrics
                     d.RenderTransformOrigin = new Point(0.5, 0.5);
                     d.RenderTransform = new ScaleTransform(pulse * (0.8 + 0.2 * p), pulse * (0.8 + 0.2 * p));
                 }
+            }
+
+            if (slideNextFrom is double from)
+            {
+                slideNextFrom = null;
+                upcoming.RenderTransform = null; below.UpdateLayout();
+                Shift(upcoming, from - next.TranslatePoint(new Point(), below).Y);
             }
 
             // ---- song info / messages ----
@@ -457,31 +471,37 @@ namespace GamerLyrics
             active.BeginAnimation(OpacityProperty, new DoubleAnimation(fromOpacity, 1, d) { EasingFunction = Out });
         }
 
+        /// <summary>New text fades in. It starts invisible at once: any delay would flash it at full brightness first.</summary>
         void Appear(FrameworkElement el)
         {
-            var t = el.RenderTransform as TranslateTransform ?? new TranslateTransform();
+            Shift(el, Fs * 0.25);
+            el.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(GlideMs + 120)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } });
+        }
+
+        static void Shift(FrameworkElement el, double fromY)
+        {
+            var t = new TranslateTransform();
             el.RenderTransform = t;
-            t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(Fs * 0.25, 0, TimeSpan.FromMilliseconds(GlideMs)) { EasingFunction = Out });
-            el.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(GlideMs)) { BeginTime = TimeSpan.FromMilliseconds(120) });
+            t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(fromY, 0, TimeSpan.FromMilliseconds(GlideMs)) { EasingFunction = Out });
         }
 
         /// <summary>A picture of the outgoing line drifts up and fades while the next one takes its place.</summary>
-        void Ghost()
+        void Ghost(FrameworkElement el)
         {
             try
             {
-                double w = active.ActualWidth, h = active.ActualHeight;
+                double w = el.ActualWidth, h = el.ActualHeight;
                 if (w < 1 || h < 1) return;
                 var dpi = VisualTreeHelper.GetDpi(this);
                 var pad = Fs * 0.3; // room for rising words and their glow
                 var dv = new DrawingVisual();
                 using (var dc = dv.RenderOpen())
-                    dc.DrawRectangle(new VisualBrush(active) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top,
+                    dc.DrawRectangle(new VisualBrush(el) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top,
                         ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, -pad, w, h + pad * 2) }, null, new Rect(0, 0, w, h + pad * 2));
                 var rtb = new RenderTargetBitmap(Math.Max(1, (int)(w * dpi.DpiScaleX)), Math.Max(1, (int)((h + pad * 2) * dpi.DpiScaleY)), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
                 rtb.Render(dv); rtb.Freeze();
-                var at = active.TranslatePoint(new Point(0, -pad), ghosts);
-                var img = new Image { Source = rtb, Width = w, Height = h + pad * 2, Opacity = active.Opacity };
+                var at = el.TranslatePoint(new Point(0, -pad), ghosts);
+                var img = new Image { Source = rtb, Width = w, Height = h + pad * 2, Opacity = el.Opacity };
                 Canvas.SetLeft(img, at.X); Canvas.SetTop(img, at.Y);
                 var t = new TranslateTransform(); img.RenderTransform = t;
                 ghosts.Children.Add(img);

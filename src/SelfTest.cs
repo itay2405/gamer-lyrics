@@ -17,6 +17,15 @@ namespace GamerLyrics
     /// </summary>
     static class SelfTest
     {
+        /// <summary>Lets animations and timers run for a moment.</summary>
+        static void Pump(int ms)
+        {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+            t.Tick += (o, e) => { t.Stop(); frame.Continue = false; };
+            t.Start(); System.Windows.Threading.Dispatcher.PushFrame(frame);
+        }
+
         public static int Run(string dir)
         {
             Directory.CreateDirectory(dir);
@@ -221,6 +230,8 @@ namespace GamerLyrics
                 var lk = (KaraokeText)Blocks(o)[0].Children[0];
                 Check(lk.TextAlignment == TextAlignment.Center, "a mostly-solo song stays centered");
                 Check(lk.Parts.SelectMany(p => p.Units).All(u => u.A.Offset == 1 && u.B.Offset == 1), "line-synced line is fully lit once it starts, all words together");
+                o.Instant = false; o.TestPos = 4100; o.Tick(); Pump(60); o.Instant = true;
+                Check(o.next.Text == "of it" && o.upcoming.Opacity < 0.05, "a new upcoming line starts invisible (no flash before its fade-in)");
                 // no timing anywhere: a short notice, then nothing for this song
                 o.Receive(new Beat { track = "nolyrics", rev = 1, playing = true, song = new Song { track = "nolyrics", title = "Quiet", source = "none" } }); o.Tick();
                 Check(o.Showing && ActiveText(o) == "" && o.info.Text.Contains("unavailable"), "song without timed lyrics says so");

@@ -1,7 +1,7 @@
 // Gamer Lyrics — Spicetify extension. https://github.com/itay2405/gamer-lyrics
 // Finds the best lyrics for the current song (word-synced when available), adds romanization and
 // translation, and streams them to the Gamer Lyrics overlay app (GamerLyrics.exe) on this PC.
-const GL_VERSION = "1.1.2";
+const GL_VERSION = "1.1.3";
 
 // ============================================================================
 // Pure helpers (unit-tested in extension/test.js)
