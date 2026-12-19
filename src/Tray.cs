@@ -25,7 +25,7 @@ namespace GamerLyrics
         readonly Timer clickTimer = new Timer { Interval = SystemInformation.DoubleClickTime }, health = new Timer { Interval = 5000 };
         HoverCard card;
         Action balloonAction;
-        bool warnedUnpatched, warnedStore, warnedTerms; int unpatchedChecks; DateTime nextAutoRepair = DateTime.MinValue;
+        bool warnedUnpatched, warnedStore, warnedTerms; int unpatchedChecks; DateTime nextAutoRepair = DateTime.MinValue, nextCheckNotice = DateTime.MinValue;
 
         public Tray(Settings settings, Overlay overlay, bool testMode = false)
         {
@@ -79,10 +79,18 @@ namespace GamerLyrics
         // ---- Spotify updates switch Spicetify off: put it back -------------------------------
         void CheckHealth()
         {
+            // Spicy Lyrics loads nothing until its terms are approved (first run, and again when it updates them): songs get line timing only
+            if (o.Spicy == "on") warnedTerms = false;
             if (o.Connected && o.Spicy == "terms" && !warnedTerms)
             {
-                warnedTerms = true; // Spicy Lyrics asks once; until then it loads nothing, so songs get line timing only
-                Balloon("One click left: accept Spicy Lyrics' terms", "Spicy Lyrics shows its terms once in Spotify. Click here to open Spotify, then click Accept to turn on word-by-word timing.",
+                warnedTerms = true;
+                Balloon("Spicy Lyrics needs your approval", "Click to open Spotify, then \"Approve and continue\" in the Spicy Lyrics window to get word-by-word timing. Declined it? Restart Spotify to see it again.",
+                    Doctor.StartSpotify);
+            }
+            if (o.Connected && o.Spicy == "check" && DateTime.Now > nextCheckNotice)
+            {
+                nextCheckNotice = DateTime.Now.AddHours(6);
+                Balloon("Spicy Lyrics needs a quick check", "It wants to confirm you're human before it loads word timing. Click to open Spotify and answer it in the panel on the right.",
                     Doctor.StartSpotify);
             }
             if (!Doctor.SpotifyInstalled && Doctor.StoreSpotify && !warnedStore)

@@ -1,6 +1,6 @@
 // Run: node extension/test.js
 const assert = require("assert");
-const { fromSpicy, parseTime, parseTtml, parseLrc, scriptKind, splitTranslation, pickTranslations, pickLrclib } = require("./gamer-lyrics.js");
+const { spicyStatus, fromSpicy, parseTime, parseTtml, parseLrc, scriptKind, splitTranslation, pickTranslations, pickLrclib } = require("./gamer-lyrics.js");
 
 // ---- time ----
 assert.strictEqual(parseTime("27.173"), 27173);
@@ -90,6 +90,15 @@ const spl = fromSpicy({ Type: "Line", Content: [{ Text: "a line", StartTime: 1, 
 assert.deepStrictEqual(spl.map(l => [l.t, l.e, l.text, l.words]), [[1000, 2000, "a line", null]]);
 assert.strictEqual(fromSpicy({ Type: "Static", Lines: [] }), null);
 assert.strictEqual(fromSpicy(undefined), null);
+
+// Spicy Lyrics' gates: terms dialog, human check
+const page = sel => ({ querySelector: q => sel && q.includes(sel) ? {} : null });
+assert.strictEqual(spicyStatus({}, page(), 5000), "");
+assert.strictEqual(spicyStatus({}, page("sl-legal"), 5000), "terms"); // dialog is up: say so right away
+assert.strictEqual(spicyStatus({}, page(), 30000), "terms");          // declined, or the dialog couldn't load
+assert.strictEqual(spicyStatus({ fullscreen: {} }, page("sl-legal"), 30000), "on"); // re-reading the terms later isn't a gate
+assert.strictEqual(spicyStatus({ fullscreen: {} }, page("ClientCheckCard"), 30000), "check");
+assert.strictEqual(spicyStatus(undefined, page(), 30000), "off");
 
 // Spicy loader: never start a second copy
 const { spicyLoadedElsewhere } = require("./gamer-lyrics-spicy.js");

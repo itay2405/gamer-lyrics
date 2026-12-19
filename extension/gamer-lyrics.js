@@ -278,7 +278,19 @@ function fromSpicy(d) {
   return null;
 }
 
-if (typeof module !== "undefined") module.exports = { fromSpicy, parseTime, parseXml, parseTtml, parseLrc, finishLineTimes, scriptKind, splitTranslation, pickTranslations, pickLrclib };
+/**
+ * What Spicy Lyrics is doing, so the app can say why word timing is missing: "on", "terms" (its Terms / Privacy dialog waits
+ * for approval: first run, or after Spicy updates them), "check" (its "confirm you're human" card needs a click), "off", "" = too early to tell.
+ */
+function spicyStatus(g, doc, ageMs) {
+  if (doc.querySelector(".ClientCheckCard.Open:not(.Waiting)")) return "check";
+  if (g && "fullscreen" in g) return "on"; // set once its terms gate has passed
+  if (doc.querySelector('.sl-notice-host [class^="sl-legal"]')) return "terms";
+  if (ageMs < 20000) return "";            // still loading from the CDN
+  return g ? "terms" : "off";
+}
+
+if (typeof module !== "undefined") module.exports = { spicyStatus, fromSpicy, parseTime, parseXml, parseTtml, parseLrc, finishLineTimes, scriptKind, splitTranslation, pickTranslations, pickLrclib };
 else (function gamerLyrics() {
   // Spicetify.Player never initializes when Spotify starts hidden (minimized to tray): read the player itself
   const api = () => window.Spicetify?.Player?.origin || window.Spicetify?.Platform?.PlayerAPI;
@@ -289,12 +301,7 @@ else (function gamerLyrics() {
     return { item: st.item, playing: !st.isPaused, pos: (st.isPaused ? 0 : Date.now() - st.timestamp) + (+st.positionAsOfTimestamp || 0), dur: +st.duration || 0 };
   };
   const started = Date.now();
-  const spicyState = () => { // tells the app why word timing may be missing
-    const g = window._spicy_lyrics;
-    if (g && "fullscreen" in g) return "on";        // set once its terms gate has passed
-    if (Date.now() - started < 20000) return "";    // still loading from the CDN
-    return g ? "terms" : "off";
-  };
+  const spicyState = () => spicyStatus(window._spicy_lyrics, document, Date.now() - started);
   const OVERLAY = "http://localhost:61337/";
   const SPICY_CACHE = "SpicyLyrics_LyricsStore_g1";
   let song = { lines: [], source: "none", rev: 0 }, rev = 1;
@@ -317,7 +324,8 @@ else (function gamerLyrics() {
   const waiters = []; // sleep() is woken by the heartbeat: plain page timers crawl once Spotify sits behind a game
   const sleep = ms => new Promise(r => waiters.push([Date.now() + ms, r]));
   let sidebarOurs = false; // we opened Spotify's Now Playing sidebar (and close it again)
-  const closeSidebar = () => { if (sidebarOurs) { npvButton("Hide Now Playing view")?.click(); sidebarOurs = false; } };
+  const closeSidebar = () => { if (sidebarOurs && spicyState() !== "check") { // never close it on someone answering Spicy's check
+    npvButton("Hide Now Playing view")?.click(); sidebarOurs = false; } };
   const npvButton = label => document.querySelector(`button[aria-label="${label}"]`);
   const spicyHas = async id => { try { return !!(await (await caches.open(SPICY_CACHE)).match("/" + id)); } catch { return true; } }; // "no lyrics" answers are cached too
   async function spicy(id) { // what Spicy Lyrics (if installed) already loaded for this track: real word timing for most songs

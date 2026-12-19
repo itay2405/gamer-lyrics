@@ -138,7 +138,7 @@ Ok "Starts with Windows (turn off in Settings > Behavior)"
 
 Write-Host ""
 Write-Host "  Done! Play a song in Spotify and the lyrics fade in on your main screen." -ForegroundColor White
-Write-Host "  First time with Spicy Lyrics? Accept its terms in the dialog Spotify shows. That turns on word timing." -ForegroundColor Gray
+Write-Host "  First time with Spicy Lyrics? Click 'Approve and continue' in the window Spotify shows. That turns on word timing." -ForegroundColor Gray
 Write-Host "  Double-click the Gamer Lyrics tray icon for settings   |   Ctrl+Alt+L  show/hide" -ForegroundColor Gray
 Write-Host "  Games must run in borderless/windowed mode (exclusive fullscreen hides overlays)." -ForegroundColor DarkGray
 Write-Host ""

@@ -224,10 +224,11 @@ namespace GamerLyrics
                 rows.Add(("Gamer Lyrics in Spotify", on ? "Connected — lyrics are flowing." : patched ? (running ? "Installed. Waiting for Spotify to connect…" : "Installed. Opens with Spotify.") : "Switched off by a Spotify update.",
                     on || patched ? (on ? "good" : "idle") : "bad", on || patched ? null : (running ? "Fix (restarts Spotify)" : "Fix"), () => RunRepair(running)));
             string spicy = overlay.Spicy;
-            rows.Add(("Spicy Lyrics", spicy == "on" ? "Running — provides word-by-word timing." : spicy == "terms" ? "Waiting for you to accept its terms: open Spotify and click Accept on the Spicy Lyrics popup once."
+            rows.Add(("Spicy Lyrics", spicy == "on" ? "Running — provides word-by-word timing." : spicy == "terms" ? "Waiting for your approval: open Spotify and click \"Approve and continue\" in the Spicy Lyrics window. Declined it? Restart Spotify to see it again."
+                : spicy == "check" ? "Wants to confirm you're human: open Spotify and answer it in the panel on the right."
                 : spicy == "off" ? "Not loaded — lyrics still come from other sources, mostly without word timing." : "Checked once Spotify connects.",
-                spicy == "on" ? "good" : spicy == "terms" ? "warn" : spicy == "off" ? "warn" : "idle",
-                spicy == "terms" ? (running ? "Show Spotify" : "Open Spotify") : spicy == "off" ? "Reinstall" : null,
+                spicy == "on" ? "good" : spicy == "" ? "idle" : "warn",
+                spicy == "terms" || spicy == "check" ? (running ? "Show Spotify" : "Open Spotify") : spicy == "off" ? "Reinstall" : null,
                 spicy == "off" ? (Action)Doctor.RunInstaller : Doctor.StartSpotify));
             var song = overlay.Song;
             if (on) rows.Add(("This song", song.title == "" ? "Nothing playing." : (Tray.SourceLabel(song) is string l && l != "" ? l : "Loading…"),

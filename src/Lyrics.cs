@@ -43,7 +43,7 @@ namespace GamerLyrics
     {
         public string v { get; set; } = ""; public string track { get; set; } = "";
         public int rev { get; set; } public double pos { get; set; } public bool playing { get; set; } public double dur { get; set; }
-        public string spicy { get; set; } = "";   // Spicy Lyrics in Spotify: on | terms (waiting for the user to accept) | off
+        public string spicy { get; set; } = "";   // Spicy Lyrics in Spotify: on | terms (waiting for approval) | check (its human check needs a click) | off
         public Song song { get; set; }
 
         public static Beat Parse(string json)

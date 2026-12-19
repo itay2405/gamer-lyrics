@@ -49,7 +49,8 @@ namespace GamerLyrics
             if (!SpotifyInstalled) return StoreSpotify ? "Spotify switched to its Microsoft Store version, which can't run the lyrics" : "Spotify (desktop app from spotify.com) isn't installed";
             if (SpicetifyExe() == null) return "Spicetify isn't installed";
             if (!Patched()) return "Spotify updated and switched Spicetify off";
-            if (o.Spicy == "terms") return "Spicy Lyrics is waiting for you to accept its terms in Spotify";
+            if (o.Spicy == "terms") return "Spicy Lyrics is waiting for you to approve its terms in Spotify";
+            if (o.Spicy == "check") return "Spicy Lyrics needs a quick human check in Spotify";
             return null;
         }
 
