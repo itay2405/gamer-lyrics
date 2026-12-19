@@ -263,14 +263,15 @@ namespace GamerLyrics
                 if (animate && dots.Visibility == Visibility.Visible) Ghost(dots);
                 shown = f.Active.ToList(); shownSong = song; shownSettings = settingsVersion;
                 BuildActive(song, f.Active, before);
+                // the line that was waiting underneath glides up into place; anything else rises in
+                bool glide = nextUp && f.Active.Contains(wasNext);
+                double rise = glide ? nextY : Fs * 0.35;
                 if (animate && f.Active.Count > 0 && (replaced || before.Count == 0))
                 {
-                    // the line that was waiting underneath glides up into place; anything else rises in
-                    bool glide = nextUp && f.Active.Contains(wasNext);
-                    Enter(glide ? nextY : Fs * 0.35, glide ? next.FontSize / Fs : 1, glide ? next.Opacity * upcoming.Opacity : 0);
-                    if (s.ShowPrevious) Appear(prev);
+                    Enter(rise, glide ? next.FontSize / Fs : 1, glide ? next.Opacity * upcoming.Opacity : 0);
+                    if (s.ShowPrevious) Appear(prev, Fs * 0.25);
                 }
-                if (animate && f.Next != wasNext) Appear(upcoming);
+                if (animate && f.Next != wasNext) Appear(upcoming, rise); // follows one row behind, so the lines scroll as one and the row never sits empty
                 else if (nextUp) slideNextFrom = nextY; // same line, new place (a break starts or ends): move it, don't jump
             }
             Sweep(pos);
@@ -290,7 +291,7 @@ namespace GamerLyrics
 
             // ---- interlude countdown ----
             bool inter = s.Interlude && f.InterludeProgress >= 0;
-            if (inter && dots.Visibility != Visibility.Visible && !Instant && s.Animations) Appear(dots);
+            if (inter && dots.Visibility != Visibility.Visible && !Instant && s.Animations) Appear(dots, Fs * 0.25);
             dots.Visibility = inter ? Visibility.Visible : Visibility.Collapsed;
             if (inter)
             {
@@ -472,10 +473,10 @@ namespace GamerLyrics
         }
 
         /// <summary>New text fades in. It starts invisible at once: any delay would flash it at full brightness first.</summary>
-        void Appear(FrameworkElement el)
+        void Appear(FrameworkElement el, double fromY)
         {
-            Shift(el, Fs * 0.25);
-            el.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(GlideMs + 120)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } });
+            Shift(el, fromY);
+            el.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(GlideMs)) { EasingFunction = Out });
         }
 
         static void Shift(FrameworkElement el, double fromY)
