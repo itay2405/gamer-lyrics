@@ -17,18 +17,21 @@ It stays on top of your game, never steals a click, and lights up word by word l
 
 ---
 
-## ⚡ Install (one line)
+## ⚡ Install
 
-1. Install the **Spotify desktop app** from [spotify.com/download](https://www.spotify.com/download/windows/) (the Microsoft Store version can't load extensions).
-2. Press <kbd>Win</kbd>, type **PowerShell**, open it, paste this and press <kbd>Enter</kbd>:
+<p align="center"><a href="https://github.com/itay2405/gamer-lyrics/releases/latest/download/GamerLyricsSetup.exe"><img alt="Download the installer" src="https://img.shields.io/badge/Download-GamerLyricsSetup.exe-B1173B?style=for-the-badge&labelColor=16111B"></a></p>
+
+Open it, click through, and play a song. The lyrics fade in. 🎤
+
+Windows may say *"Windows protected your PC"*, because the installer isn't signed with a paid certificate. Click **More info → Run anyway**, or use the line below instead.
+
+**Prefer one line?** Press <kbd>Win</kbd>, type **PowerShell**, open it, paste this and press <kbd>Enter</kbd>:
 
 ```powershell
 irm https://github.com/itay2405/gamer-lyrics/releases/latest/download/install.ps1 | iex
 ```
 
-3. Play a song. The lyrics fade in. 🎤
-
-That's it. The installer installs [Spicetify](https://spicetify.app), or updates it if you already have it. It adds [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) for word-by-word timing, unless you already have it from the Marketplace. Then it adds the extension to Spotify, installs the app, and starts it with Windows. Nothing needs admin rights. The first time Spicy Lyrics runs, click **Approve and continue** in the window it shows in Spotify. It may ask again when its terms change, or ask for a quick human check. Gamer Lyrics notifies you when it's waiting for you; until then you get line timing.
+Both do the same. They install the Spotify desktop app if it's missing (the Microsoft Store version can't load extensions, so they offer to replace it) and [Spicetify](https://spicetify.app), or update it if you already have it. They add [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) for word-by-word timing, unless you already have it from the Marketplace. Then they add the extension to Spotify, install the app, and start it with Windows. Nothing needs admin rights. The first time Spicy Lyrics runs, click **Approve and continue** in the window it shows in Spotify. It may ask again when its terms change, or ask for a quick human check. Gamer Lyrics notifies you when it's waiting for you; until then you get line timing.
 
 > **Games:** play in **borderless / windowed fullscreen**. Exclusive fullscreen hides every overlay, from Discord's to this one. Most games call it *Borderless*, *Windowed Fullscreen* or *Fullscreen (Windowed)*.
 
@@ -38,14 +41,14 @@ That's it. The installer installs [Spicetify](https://spicetify.app), or updates
 
 | | |
 |---|---|
-| 🎤 **Karaoke** | Words light up as they're sung, with Spicy Lyrics' look and motion — held notes even fill letter by letter. With [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) installed, Gamer Lyrics uses the word-timed lyrics it already loaded, which covers most songs. Without it, word timing comes from the community [AMLL database](https://github.com/amll-dev/amll-ttml-db), and other songs get a sweep paced across each line. |
+| 🎤 **Karaoke** | Words light up as they're sung, with Spicy Lyrics' look and motion — held notes even fill letter by letter. With [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) installed, Gamer Lyrics uses the word-timed lyrics it already loaded, which covers most songs. Without it, word timing comes from the community [AMLL database](https://github.com/amll-dev/amll-ttml-db). Songs with only line timing light up a line at a time, like Spotify. |
 | 👥 **Duets** | Each singer gets their own side, and lines sung together sit in the middle. The next line shows on its singer's side too, so you always know whose part is coming. |
 | 🎶 **Backing vocals** | Ad-libs and background vocals appear in smaller italics under the main line. |
 | ⏳ **Instrumental countdown** | Three dots fill up during long breaks, so the next line never catches you off guard. |
-| 🔤 **Romanization** | Japanese (romaji), Korean, Chinese (pinyin), Russian and other Cyrillic, Greek, Thai… in Latin letters, under the lyrics or instead of them. |
-| 🌍 **Translation** | A separate switch: understand what you're singing, in 30+ languages. Songs already in your language are left alone. |
+| 🔤 **Romanization** | Japanese (romaji), Korean, Chinese (pinyin), Russian and other Cyrillic, Greek, Thai… in Latin letters, under the lyrics or instead of them. It lights up word by word together with the lyrics. On by default. |
+| 🌍 **Translation** | A separate switch: understand what you're singing, in 30+ languages. English is on by default. Songs already in your language are left alone. |
 | 👻 **Built for games** | Faded, click-through and always on top. It hides when you pause and costs almost nothing while you play. |
-| 🎛️ **Proper settings** | Font, size, weight, color (or match the album cover), opacity, position and display. Shadow, outline, glow and a dark backdrop panel, in any combination. 0–3 upcoming lines with their own size and brightness. Drag the lyrics anywhere with your mouse. |
+| 🎛️ **Proper settings** | Font, size, weight, color (or match the album cover), opacity, position and display. Shadow, outline, glow and a dark backdrop panel, in any combination. 0–3 upcoming lines with their own size and brightness. Sizes adapt to your screen, from a small laptop to 4K. Drag the lyrics anywhere with your mouse. |
 | 🌊 **Smooth lines** | The upcoming line glides up into place while the one you just sang drifts away. The line on screen never jumps around. |
 | 🖱️ **Stays out of the way** | Lyrics fade when your mouse is over them. They can hide while Spotify is in front, or show only over fullscreen games. |
 | 🩺 **Self-repairing** | Spotify updates switch Spicetify off. Gamer Lyrics notices, fixes it quietly once Spotify is closed, or offers a one-click fix. **Status & help** checks Spotify, Spicetify and Spicy Lyrics, with a fix button for each. |
@@ -75,7 +78,7 @@ That's it. The installer installs [Spicetify](https://spicetify.app), or updates
 | **Effects** | Shadow, outline and glow, each with its own strength, plus a dark backdrop panel. Combine any of them. |
 | **Position** | Drag on screen, height presets, alignment, display, fine-tuning, max width, line spacing |
 | **Lines & song info** | 0–3 upcoming lines (size, brightness), the line you just sang, title/artist and when to show them, their size |
-| **Karaoke** | Word highlight, sweep for line-timed songs, unsung brightness, letter-by-letter on held notes, word motion (lift, grow, glow), line glide, backing vocals, duets, instrumental countdown, timing offset, per-song fixes |
+| **Karaoke** | Word highlight, unsung brightness, letter-by-letter on held notes, word motion (lift, grow, glow), line glide, backing vocals, duets, instrumental countdown, timing offset, per-song fixes |
 | **Languages** | Romanization and translation (off / under / instead, each its own setting), target language, size of extra lines |
 | **Behavior** | Master switch, start with Windows, when to step aside (paused, mouse over, Spotify in front, fullscreen only), hotkeys, repair after Spotify updates, updates, reset |
 | **Status & help** | Live check of Spotify, Spicetify, the extension and Spicy Lyrics, with a fix button for each |
@@ -117,7 +120,7 @@ While the song plays, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>→</kbd> (earli
 <details>
 <summary><b>"Spotify from the Microsoft Store" message</b></summary>
 
-The Store version can't run extensions. Uninstall it, install Spotify from [spotify.com/download](https://www.spotify.com/download/windows/), and run the install line again.
+The Store version can't run extensions. Run the installer (or the install line) again: it offers to replace it with the desktop version.
 </details>
 
 <details>
@@ -136,6 +139,8 @@ Another program is using the local port the extension talks to. Close it and res
 
 ## 🗑️ Uninstall
 
+Installed with GamerLyricsSetup.exe? Use **Windows Settings → Apps → Gamer Lyrics → Uninstall**. Otherwise:
+
 ```powershell
 irm https://github.com/itay2405/gamer-lyrics/releases/latest/download/uninstall.ps1 | iex
 ```
@@ -151,18 +156,18 @@ Spotify ── Spicetify extension (gamer-lyrics.js) ──► http://localhost:
             finds lyrics, romanizes, translates          (this PC only)            karaoke timing, tray, settings
 ```
 
-- **The extension** runs inside Spotify. It looks for lyrics in this order: what Spicy Lyrics already loaded, if you use it (read from its local cache in Spotify, never from its server), then the AMLL TTML database (word-timed, duets, backing vocals), then Spotify's own synced lyrics, then [LRCLIB](https://lrclib.net). It romanizes and translates only when you turn that on. Every 100 ms it sends the playback position to the app (from a worker, so it keeps going while Spotify is hidden behind a game), and it sends the lyrics only when they change.
+- **The extension** runs inside Spotify. It looks for lyrics in this order: what Spicy Lyrics already loaded, if you use it (read from its local cache in Spotify, never from its server), then the AMLL TTML database (word-timed, duets, backing vocals), then Spotify's own synced lyrics, then [LRCLIB](https://lrclib.net). It romanizes and translates unless you turn that off. Every 100 ms it sends the playback position to the app (from a worker, so it keeps going while Spotify is hidden behind a game), and it sends the lyrics only when they change.
 - **The app** (.NET Framework 4.8, already part of Windows 10/11, so there's nothing to install) keeps its own clock between reports, so the karaoke sweep is smooth. It draws a transparent, click-through window that re-asserts *always on top* every couple of seconds, because some games push themselves to the top.
 
-**Privacy:** the app listens only on this PC (localhost), rejects every web page except Spotify's, and contacts GitHub only for updates (every few hours; turn off in Settings → Behavior). Lyrics are looked up from inside Spotify. Translation, when enabled, sends the song's lyrics to Google Translate. No accounts, no analytics.
+**Privacy:** the app listens only on this PC (localhost), rejects every web page except Spotify's, and contacts GitHub only for updates (every few hours; turn off in Settings → Behavior). Lyrics are looked up from inside Spotify. Translation (on by default; turn off in Settings → Languages) sends each song's lyrics to Google Translate. No accounts, no analytics.
 
 <details>
 <summary><b>Build from source</b></summary>
 
-Needs the .NET SDK 8 (it builds the .NET Framework 4.8 app) and Node 18+.
+Needs the .NET SDK 8 (it builds the .NET Framework 4.8 app), Node 18+ and Inno Setup 6.
 
 ```powershell
-.\build.ps1                         # extension tests -> build -> self-test -> dist\GamerLyrics.zip
+.\build.ps1                         # extension tests -> build -> self-test -> dist\ (zip and setup wizard)
 $env:GAMERLYRICS_ZIP = "$PWD\dist\GamerLyrics.zip"; .\dist\install.ps1   # install your build
 node tools\e2e.mjs                  # end-to-end against real Spotify (start it with --remote-debugging-port=9222; plays muted)
 ```

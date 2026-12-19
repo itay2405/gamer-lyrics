@@ -64,20 +64,20 @@ namespace GamerLyrics
 
                 // ---- settings ----
                 var s = Settings.Load(path);
-                Check(s.Opacity == 0.3 && s.PosY == 0.5 && s.Enabled && s.ShowTitle && s.ShowArtist && s.Karaoke && !s.ShowPrevious, "missing file -> defaults");
+                Check(s.Opacity == 0.45 && s.PosX == 0.5 && s.PosY == 0.34 && s.Enabled && s.Outline && s.Glow && s.Backdrop && s.SongInfo == "always" && s.Romanize == "below" && s.Translate == "below" && s.TranslateTo == "en" && s.Karaoke && !s.ShowPrevious, "missing file -> defaults");
                 s.Opacity = 0.6; s.Romanize = "below"; s.Translate = "replace"; s.Font = "Georgia";
                 var r = Settings.Load(path);
                 Check(r.Opacity == 0.6 && r.Romanize == "below" && r.Translate == "replace" && r.Font == "Georgia", "save/load round trip (romanize and translate are separate)");
                 Check(!File.ReadAllText(path).Contains("Autostart") && !File.ReadAllText(path).Contains("FilePath"), "Autostart/FilePath are not persisted");
                 File.WriteAllText(path, "{not json");
-                Check(Settings.Load(path).Opacity == 0.3, "corrupt file -> defaults");
-                File.WriteAllText(path, "{\"Opacity\":9,\"FontSize\":-3,\"Align\":\"Nowhere\",\"Romanize\":\"x\",\"Translate\":7,\"Color\":\"nope\",\"OffsetMs\":99999,\"PosY\":5}");
+                Check(Settings.Load(path).Opacity == 0.45, "corrupt file -> defaults");
+                File.WriteAllText(path, "{\"Schema\":6,\"Opacity\":9,\"FontSize\":-3,\"Align\":\"Nowhere\",\"Romanize\":\"x\",\"Translate\":7,\"Color\":\"nope\",\"OffsetMs\":99999,\"PosY\":5}");
                 var c = Settings.Load(path);
                 Check(c.Opacity == 1 && c.FontSize == 16 && c.Align == "Center" && c.Romanize == "off" && c.Translate == "off" && c.Color == "#FFFFFF" && c.OffsetMs == 5000 && c.PosY == 1,
                     "out-of-range values clamped");
                 File.WriteAllText(path, "{\"Position\":\"Upper\",\"Shadow\":false,\"Romanize\":\"below\"}");
                 var m = Settings.Load(path);
-                Check(m.PosY == 0.3 && !m.Shadow && !m.Outline && !m.Glow && m.Romanize == "below", "old settings format migrates");
+                Check(m.PosY == 0.34 && !m.Shadow && m.Romanize == "below", "old settings format migrates");
                 File.WriteAllText(path, "{\"Effect\":\"Outline\",\"ShowNext\":false,\"Schema\":2}");
                 var fx = Settings.Load(path);
                 Check(fx.Outline && !fx.Shadow && !fx.Glow && fx.NextLines == 0, "1.1 single effect and next-line switch migrate");
@@ -88,8 +88,19 @@ namespace GamerLyrics
                 s.OffsetMs = 50;
                 Check(Settings.Load(path).OffsetFor("t1") == 250, "per-song offsets persist and add to the global one");
                 s.Romanize = "below"; s.Opacity = 0.9; s.ResetToDefaults();
-                Check(s.Romanize == "off" && s.Opacity == 0.3 && s.OffsetFor("t1") == 200, "reset keeps per-song fixes");
+                Check(s.Romanize == "below" && s.Opacity == 0.45 && s.OffsetFor("t1") == 200, "reset keeps per-song fixes");
                 File.Delete(path); s = Settings.Load(path);
+                double full = Settings.SizeFactor(1920, 1080);
+                Check(full == 1 && Settings.SizeFactor(2560, 1080) == 1 && Settings.SizeFactor(1920, 1200) == 1 && Math.Abs(Settings.SizeFactor(1280, 720) - 0.6667) < 0.001
+                    && Math.Abs(Settings.SizeFactor(1366, 768) - 0.711) < 0.001 && Settings.SizeFactor(1080, 1920) < 0.6, "sizes follow the screen (ultrawide, 16:10, 150% laptop, 768p, portrait)");
+                // tray card: never over the icon, the taskbar or the hidden-icons popup
+                Rect scrR = new Rect(0, 0, 1366, 768), waR = new Rect(0, 0, 1366, 728);
+                bool Clear(Rect icon, Rect host, Rect wa) { var (x, y) = HoverCard.Place(icon, host, wa, scrR, 328, 200, 8); return !new Rect(x + 14, y + 14, 300, 172).IntersectsWith(host.IsEmpty ? icon : host) && x >= -8 && y >= -8 && x + 320 <= 1366 + 8; }
+                Check(Clear(new Rect(1200, 735, 24, 24), new Rect(0, 728, 1366, 40), waR) && Clear(new Rect(1150, 640, 32, 32), new Rect(1080, 560, 200, 160), waR) && Clear(new Rect(1150, 640, 32, 32), Rect.Empty, waR)
+                    && Clear(new Rect(1200, 8, 24, 24), new Rect(0, 0, 1366, 40), new Rect(0, 40, 1366, 728)) && Clear(new Rect(1335, 600, 24, 24), new Rect(1326, 0, 40, 768), new Rect(0, 0, 1326, 768)), "tray card never covers its icon");
+                // the tests below switch languages and effects on one at a time
+                void Plain() { s.Romanize = s.Translate = "off"; s.Outline = s.Glow = s.Backdrop = false; s.SongInfo = "change"; s.PosY = 0.5; s.NextSize = 0.95; s.Unsung = 0.4; }
+                Plain();
 
                 // ---- protocol ----
                 var b = Beat.Parse("{\"v\":\"1.0.0\",\"track\":\"x\",\"rev\":2,\"pos\":1500,\"playing\":true,\"song\":{\"track\":\"x\",\"title\":null,\"lines\":[" +
@@ -97,6 +108,7 @@ namespace GamerLyrics
                 Check(b.song.lines[0].text == "a" && b.song.lines[1].e == 8000 && b.song.lines[0].words == null && b.song.lines[0].bg == null && b.song.title == "",
                     "beat JSON: lines sorted, nulls and bad times repaired");
                 Check(Beat.Parse("{\"track\":\"x\",\"pos\":1}").song == null, "heartbeat without song");
+                Check(Beat.Parse("{\"track\":\"x\",\"song\":{\"track\":\"x\",\"lines\":[{\"t\":0,\"e\":9,\"text\":\"a\",\"romanWords\":[{\"t\":1,\"e\":2,\"x\":\"b\"}]}]}}").song.lines[0].romanWords[0].e == 2, "pronunciation timing arrives");
 
                 // ---- engine ----
                 var song = Song(
@@ -258,6 +270,30 @@ namespace GamerLyrics
                 Check(o.dots.Visibility == Visibility.Collapsed, "countdown can be turned off");
                 s.Interlude = true;
 
+                // pronunciation lights up with the sung words; a translation never does
+                var ja = Song(Ln(0, 3000, "v1", "君の名前", W(0, 1000, "君"), W(1000, 1500, "の"), W(1500, 3000, "名前"))); ja.track = "ja";
+                ja.lines[0].roman = "kimi no namae"; ja.lines[0].trans = "your name"; ja.lines[0].romanWords = new List<Word> { W(0, 1000, "kimi "), W(1000, 1500, "no "), W(1500, 3000, "namae") };
+                s.Romanize = "below"; o.Receive(new Beat { track = "ja", rev = 1, playing = true, song = ja }); o.TestPos = 1400; o.Tick();
+                var rk = (KaraokeText)Blocks(o)[0].Children[1];
+                Check(Lit(rk, 0) == 1 && Lit(rk, 1) > 0 && Lit(rk, 2) == 0, "pronunciation is sung word by word");
+                s.Romanize = "replace"; o.Tick();
+                Check(Lit((KaraokeText)Blocks(o)[0].Children[0], 2) == 0, "...also when it replaces the lyrics");
+                ja.lines[0].romanWords = null; s.Romanize = "below"; o.Receive(new Beat { track = "ja", rev = 2, playing = true, song = ja }); o.Tick();
+                Check(Lit((KaraokeText)Blocks(o)[0].Children[1], 2) == 1, "pronunciation without word times lights as a whole (never guessed)");
+                s.Romanize = "off";
+
+                // the same share of every screen
+                o.Receive(new Beat { track = "ja", rev = 3, playing = true, song = ja });
+                double share(double sw, double sh) { o.TestScreen = (sw, sh); s.NudgeOffset("", 0); s.LineSpacing = s.LineSpacing == 1 ? 1.01 : 1; o.Tick(); return ((KaraokeText)Blocks(o)[0].Children[0]).FontSize / sh; }
+                double desk = share(1920, 1080), hd = share(1280, 720), small = share(1366, 768), uhd = share(2560, 1440);
+                Check(new[] { hd, small, uhd }.All(x => Math.Abs(x - desk) < 0.0005) && o.Width <= 2560, "lyrics take the same share of a laptop, 1080p and 4K screen");
+                // what a new user sees on a laptop (1080p at 150%)
+                s.ResetToDefaults(); o.TestScreen = (1280, 720); ja.lines[0].romanWords = new List<Word> { W(0, 1000, "kimi "), W(1000, 1500, "no "), W(1500, 3000, "namae") };
+                o.Receive(new Beat { track = "ja", rev = 4, playing = true, song = ja }); s.Opacity = 0.95; o.Tick();
+                File.WriteAllBytes(Path.Combine(dir, "render-defaults-laptop.png"), o.Snapshot());
+                s.ResetToDefaults(); Plain();
+                o.TestScreen = null; s.LineSpacing = 1.01; s.LineSpacing = 1;
+
                 // ---- hotkeys ----
                 o.Receive(new Beat { track = "duet", rev = 1, playing = true });
                 tray.OnHotKey(1); Check(!s.Enabled, "Ctrl+Alt+L hides"); tray.OnHotKey(1); Check(s.Enabled, "Ctrl+Alt+L shows");
@@ -306,7 +342,7 @@ namespace GamerLyrics
                 s.Glow = false; s.Outline = true; s.Backdrop = true; s.Color = "#FFFFFF"; o.Tick();
                 Check(o.TextBounds.Width > 0, "backdrop finds the text");
                 File.WriteAllBytes(Path.Combine(dir, "render-outline-backdrop.png"), o.Snapshot());
-                s.ResetToDefaults();
+                s.ResetToDefaults(); Plain();
 
                 // README pictures: real overlay renders, brighter than the faded default so they read on a web page
                 o.Osd(""); s.Opacity = 0.95; s.Romanize = "below"; s.Translate = "below"; o.TestPos = 2600; o.Tick();
@@ -317,7 +353,7 @@ namespace GamerLyrics
                 o.TestPos = 2900; o.Tick(); // first singer finishing on the left, second starting on the right
                 File.WriteAllBytes(Path.Combine(dir, "readme-duet.png"), o.Snapshot());
                 Check(Blocks(o).Count == 2, $"duet hand-over shows both singers ({string.Join(" | ", Lines(o))}; active {o.LastFrame.Active.Count})");
-                s.ResetToDefaults();
+                s.ResetToDefaults(); Plain();
                 o.Receive(new Beat { track = idol.track, rev = 3, playing = true, song = idol }); s.Romanize = "below";
                 tray.Build(); DrawMenu(tray.menu, Path.Combine(dir, "menu.png"));
                 tray.menu.Show(-20000, -20000); // off-screen, to draw the hover state
@@ -328,7 +364,10 @@ namespace GamerLyrics
                 var hcc = (FrameworkElement)hc.Content; hcc.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); hcc.Arrange(new Rect(hcc.DesiredSize)); hcc.UpdateLayout();
                 File.WriteAllBytes(Path.Combine(dir, "hover-card.png"), Render((FrameworkElement)hc.Content));
                 Check(hc.Content is FrameworkElement, "tray hover card renders");
-                s.ResetToDefaults();
+                var hh = new System.Windows.Interop.WindowInteropHelper(hc).EnsureHandle(); // creates the window without showing it
+                Check((Native.GetWindowLong(hh, Native.GWL_EXSTYLE) & Native.WS_EX_TRANSPARENT) != 0, "clicks pass through the tray card");
+                hc.Close();
+                s.ResetToDefaults(); Plain();
 
                 // ---- settings window (shown off-screen, never activated) ----
                 var w = new SettingsWindow(s, o, () => System.Threading.Tasks.Task.FromResult("ok"), r => System.Threading.Tasks.Task.FromResult("ok"))

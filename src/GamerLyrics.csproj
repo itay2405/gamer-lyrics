@@ -9,7 +9,7 @@
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
     <AssemblyName>GamerLyrics</AssemblyName>
     <RootNamespace>GamerLyrics</RootNamespace>
-    <Version>1.1.3</Version>
+    <Version>1.2.0</Version>
     <Product>Gamer Lyrics</Product>
     <Description>Faded, click-through, always-on-top Spotify lyrics for gaming</Description>
     <Copyright>MIT License</Copyright>

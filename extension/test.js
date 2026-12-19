@@ -1,6 +1,6 @@
 // Run: node extension/test.js
 const assert = require("assert");
-const { spicyStatus, fromSpicy, parseTime, parseTtml, parseLrc, scriptKind, splitTranslation, pickTranslations, pickLrclib } = require("./gamer-lyrics.js");
+const { timeRoman, spicyStatus, fromSpicy, parseTime, parseTtml, parseLrc, scriptKind, splitTranslation, pickTranslations, pickLrclib } = require("./gamer-lyrics.js");
 
 // ---- time ----
 assert.strictEqual(parseTime("27.173"), 27173);
@@ -90,6 +90,18 @@ const spl = fromSpicy({ Type: "Line", Content: [{ Text: "a line", StartTime: 1, 
 assert.deepStrictEqual(spl.map(l => [l.t, l.e, l.text, l.words]), [[1000, 2000, "a line", null]]);
 assert.strictEqual(fromSpicy({ Type: "Static", Lines: [] }), null);
 assert.strictEqual(fromSpicy(undefined), null);
+
+// pronunciation follows the sung words: 君|の|名前 -> kimi no namae
+const sung = [{ t: 0, e: 400, x: "君" }, { t: 400, e: 600, x: "の" }, { t: 1000, e: 2000, x: "名前" }];
+assert.deepStrictEqual(timeRoman(sung, "kimi no namae", [4, 6, 11]).map(w => [w.t, w.e, w.x]), [[0, 400, "kimi "], [400, 600, "no "], [1000, 2000, "namae"]]);
+assert.deepStrictEqual(timeRoman(sung, "kimino namae", [4, 6, 11]).map(w => [w.t, w.e]), [[0, 600], [1000, 2000]]); // one written word, two sung
+const odd = timeRoman(sung, "kimi no namae", [5, 4, 13]); // readings that change with context: still in order, still inside the line
+assert.ok(odd.every((w, i) => w.e > w.t && w.t >= 0 && w.e <= 2000 && (!i || w.t >= odd[i - 1].t)));
+assert.strictEqual(timeRoman(sung, "", [0, 0, 0]), null);
+const spr = fromSpicy({ Type: "Syllable", Content: [{ Lead: { StartTime: 0, EndTime: 2, Syllables: [
+  { Text: "君", TransliteratedText: "kimi", StartTime: 0, EndTime: 1, IsPartOfWord: true, TransliteratedIsPartOfWord: false }, { Text: "の", TransliteratedText: "no", StartTime: 1, EndTime: 2 }] } }] })[0];
+assert.strictEqual(spr.roman, "kimi no");
+assert.deepStrictEqual(spr.romanWords, [{ t: 0, e: 1000, x: "kimi " }, { t: 1000, e: 2000, x: "no" }]);
 
 // Spicy Lyrics' gates: terms dialog, human check
 const page = sel => ({ querySelector: q => sel && q.includes(sel) ? {} : null });

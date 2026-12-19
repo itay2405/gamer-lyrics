@@ -100,7 +100,7 @@ namespace GamerLyrics
                 SetClickThrough(true);
                 HwndSource.FromHwnd(hwnd).AddHook(WndProc);
                 RegisterHotkeys();
-                Place();
+                ApplySettings(null); // only now is the display's scaling known
             };
             SizeChanged += (o, e) => Place();
             DpiChanged += (o, e) => Dispatcher.BeginInvoke(new Action(() => ApplySettings(null)), DispatcherPriority.Background);
@@ -128,12 +128,18 @@ namespace GamerLyrics
         // =====================================================================================
         // settings -> visuals
         // =====================================================================================
-        double Fs => s.FontSize;
+        double factor = 1;                      // our sizes are made for a 1080p screen; laptops and 4K get the same share of the screen
+        double Fs => s.FontSize * factor;
+        internal (double width, double height)? TestScreen;   // self-test: pretend to be on this screen (WPF units)
 
         void ApplySettings(string changed)
         {
             if (changed == nameof(Settings.Hotkeys)) RegisterHotkeys();
             settingsVersion++;
+            var bounds = ScreenFor(s.Monitor).Bounds;
+            double dpi = hwnd != IntPtr.Zero ? VisualTreeHelper.GetDpi(this).DpiScaleX : 1;
+            var (screenW, screenH) = TestScreen ?? (bounds.Width / dpi, bounds.Height / dpi);
+            factor = Settings.SizeFactor(screenW, screenH);
             var family = new FontFamily(s.Font);
             var color = TextColor();
             var brush = new SolidColorBrush(color);
@@ -156,9 +162,9 @@ namespace GamerLyrics
             foreach (Ellipse d in dots.Children) { d.Width = d.Height = Math.Max(8, Fs * 0.24); d.Fill = brush; }
 
             // effects stack: outline hugs the letters, shadow lifts them off the scene, glow sits outside
-            root.Effect = s.Outline ? new DropShadowEffect { BlurRadius = s.OutlineWidth, ShadowDepth = 0, Opacity = 1, Color = Colors.Black, RenderingBias = RenderingBias.Quality } : null;
-            outlineHost.Effect = s.Outline ? new DropShadowEffect { BlurRadius = s.OutlineWidth * 2, ShadowDepth = 0, Opacity = 1, Color = Colors.Black } : null;
-            shadowHost.Effect = s.Shadow ? new DropShadowEffect { BlurRadius = 6 + 16 * s.ShadowStrength, ShadowDepth = 1 + 2 * s.ShadowStrength, Direction = 270, Opacity = 0.45 + 0.5 * s.ShadowStrength, Color = Colors.Black } : null;
+            root.Effect = s.Outline ? new DropShadowEffect { BlurRadius = s.OutlineWidth * factor, ShadowDepth = 0, Opacity = 1, Color = Colors.Black, RenderingBias = RenderingBias.Quality } : null;
+            outlineHost.Effect = s.Outline ? new DropShadowEffect { BlurRadius = s.OutlineWidth * 2 * factor, ShadowDepth = 0, Opacity = 1, Color = Colors.Black } : null;
+            shadowHost.Effect = s.Shadow ? new DropShadowEffect { BlurRadius = (6 + 16 * s.ShadowStrength) * factor, ShadowDepth = (1 + 2 * s.ShadowStrength) * factor, Direction = 270, Opacity = 0.45 + 0.5 * s.ShadowStrength, Color = Colors.Black } : null;
             glowHost.Effect = s.Glow ? new DropShadowEffect { BlurRadius = Fs * (0.25 + 0.35 * s.GlowStrength), ShadowDepth = 0, Opacity = 0.35 + 0.6 * s.GlowStrength, Color = color } : null;
             backdrop.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * s.BackdropOpacity), 8, 6, 10));
             backdrop.CornerRadius = new CornerRadius(Math.Max(10, Fs * 0.35));
@@ -169,9 +175,7 @@ namespace GamerLyrics
             dots.HorizontalAlignment = s.Align == "Left" ? HorizontalAlignment.Left : s.Align == "Right" ? HorizontalAlignment.Right : HorizontalAlignment.Center;
             active.RenderTransformOrigin = new Point(s.Align == "Left" ? 0 : s.Align == "Right" ? 1 : 0.5, 0);
             dragFrame.Stroke = new SolidColorBrush(Color.FromRgb(0xC2, 0x18, 0x3A));
-            var scr = ScreenFor(s.Monitor);
-            double scale = hwnd != IntPtr.Zero ? VisualTreeHelper.GetDpi(this).DpiScaleX : 1;
-            Width = scr.Bounds.Width / scale * s.Width + 48;
+            Width = screenW * s.Width + 48;
             Height = Fs * 16 * Math.Max(1, ls * 0.8) + 40; // half above the anchor, half below: room for wrapped lines, extras and upcoming lines
             shown = null; // rebuild lines with the new style
             Tick();
@@ -387,24 +391,24 @@ namespace GamerLyrics
                 bool rom = s.Romanize != "off" && l.roman != "";
                 bool tr = s.Translate != "off" && l.trans != "";
 
-                List<Word> mainWords;
+                List<Word> mainWords, romanWords = rom ? l.romanWords ?? Engine.Spread(l.roman, l, true) : null;
                 if (tr && s.Translate == "replace") mainWords = Engine.Spread(l.trans, l, true);
-                else if (rom && s.Romanize == "replace") mainWords = Engine.Spread(l.roman, l, true);
+                else if (rom && s.Romanize == "replace") mainWords = romanWords;
                 else mainWords = timed ? l.words : Engine.Spread(l.text, l, true);
 
-                var main = Karaoke(mainWords, Fs, weight, family, color, align, sweep && mainWords == l.words, 1); // romanized/translated text has no word times of its own
+                var main = Karaoke(mainWords, Fs, weight, family, color, align, sweep && (mainWords == l.words || mainWords == l.romanWords), 1); // a translation has no word times: its words come in another order
                 block.Children.Add(main);
                 if (s.BackgroundVocals && l.bg != null)
                 {
                     var bgLine = new Line { t = l.bg.t, e = l.bg.e, words = l.bg.words };
-                    var words = rom && s.Romanize == "replace" && l.bg.roman != "" ? Engine.Spread(l.bg.roman, bgLine, true)
+                    var words = rom && s.Romanize == "replace" && l.bg.roman != "" ? l.bg.romanWords ?? Engine.Spread(l.bg.roman, bgLine, true)
                         : l.bg.words ?? Engine.Spread(l.bg.text, bgLine, true);
-                    var bg = Karaoke(words, Math.Round(Fs * extra * 1.05), FontWeights.Normal, family, color, align, sweep && words == l.bg.words, 0.8);
+                    var bg = Karaoke(words, Math.Round(Fs * extra * 1.05), FontWeights.Normal, family, color, align, sweep && (words == l.bg.words || words == l.bg.romanWords), 0.8);
                     bg.FontStyle = FontStyles.Italic;
                     block.Children.Add(bg);
                 }
                 bool romBelow = rom && (s.Romanize == "below" || (s.Romanize == "replace" && tr && s.Translate == "replace"));
-                if (romBelow) block.Children.Add(Karaoke(Engine.Spread(l.roman, l, true), Math.Round(Fs * extra), FontWeights.Normal, family, color, align, false, 0.85));
+                if (romBelow) block.Children.Add(Karaoke(romanWords, Math.Round(Fs * extra), FontWeights.Normal, family, color, align, sweep && romanWords == l.romanWords, 0.85));
                 if (tr && s.Translate == "below")
                 {
                     var t = new TextBlock { Text = l.trans, FontSize = Math.Round(Fs * extra * 0.95), FontFamily = family, FontStyle = FontStyles.Italic,

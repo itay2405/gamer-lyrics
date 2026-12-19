@@ -18,7 +18,12 @@ if ($spicetify) {
   & $spicetify apply | Out-Null
 }
 Start-Sleep -Milliseconds 500
-Remove-Item $Dir -Recurse -Force -ErrorAction SilentlyContinue
+if ($env:GAMERLYRICS_WIZARD) { Get-ChildItem $Dir -Exclude "unins*" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }  # Windows' uninstaller is running from here and removes itself
+else {
+  Remove-Item $Dir -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\GamerLyrics_is1" -Recurse -ErrorAction SilentlyContinue
+  Remove-Item (Join-Path ([Environment]::GetFolderPath("Desktop")) "Gamer Lyrics.lnk") -ErrorAction SilentlyContinue
+}
 Remove-Item (Join-Path $env:APPDATA "GamerLyrics") -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "  Gamer Lyrics removed. Spicetify is left installed (the Spicy Lyrics we added is removed)." -ForegroundColor Green
 }

@@ -31,7 +31,7 @@ $spotifyExe = Join-Path $env:APPDATA "Spotify\Spotify.exe"
 if (-not (Test-Path $spotifyExe)) {
   if (Get-AppxPackage -Name "SpotifyAB.SpotifyMusic" -ErrorAction SilentlyContinue) {
     Warn "You have the Microsoft Store version of Spotify, which Spicetify can't modify."
-    $a = Read-Host "     Replace it with the desktop version from spotify.com? You'll sign in to Spotify again. [Y/n]"
+    $a = if ($env:GAMERLYRICS_REPLACE_STORE) { "y" } else { Read-Host "     Replace it with the desktop version from spotify.com? You'll sign in to Spotify again. [Y/n]" }  # the setup wizard asks by itself
     if ($a -match '^\s*n') { Fail "Kept the Store version. Install Spotify from https://www.spotify.com/download/windows/ , then run this again." }
     Get-Process Spotify -ErrorAction SilentlyContinue | Stop-Process -Force
     Get-AppxPackage -Name "SpotifyAB.SpotifyMusic" | Remove-AppxPackage
@@ -78,7 +78,7 @@ if (-not $spicetify) {
 # 3. Stop a running copy, download, unpack
 Get-Process GamerLyrics -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 500
-Step "Downloading Gamer Lyrics"
+Step "Installing Gamer Lyrics"
 $tmp = Join-Path $env:TEMP ("GamerLyrics-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory $tmp | Out-Null
 try {
@@ -129,12 +129,13 @@ if ($LASTEXITCODE -ne 0 -or ($out -join "`n") -match 'error') {
 Ok "Extension active in Spotify"
 
 # 5. Autostart + Start menu shortcut, then launch
-Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "GamerLyrics" -Value "`"$exe`""
+$run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+if ($env:GAMERLYRICS_NOAUTOSTART) { Remove-ItemProperty $run -Name "GamerLyrics" -ErrorAction SilentlyContinue }
+else { Set-ItemProperty $run -Name "GamerLyrics" -Value "`"$exe`""; Ok "Starts with Windows (turn off in Settings > Behavior)" }
 $lnk = Join-Path ([Environment]::GetFolderPath("Programs")) "Gamer Lyrics.lnk"
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
 $s.TargetPath = $exe; $s.WorkingDirectory = $Dir; $s.Description = "Faded lyrics overlay for gaming"; $s.Save()
 Start-Process $exe
-Ok "Starts with Windows (turn off in Settings > Behavior)"
 
 Write-Host ""
 Write-Host "  Done! Play a song in Spotify and the lyrics fade in on your main screen." -ForegroundColor White

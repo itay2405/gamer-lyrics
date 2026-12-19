@@ -34,6 +34,16 @@ namespace GamerLyrics
             return ok;
         }
 
+        [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+        [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+        [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+        /// <summary>Bounds of the top-level window at a screen point.</summary>
+        public static System.Windows.Rect WindowRectAt(int x, int y)
+        {
+            var h = GetAncestor(WindowFromPoint(new POINT { X = x, Y = y }), 2); // GA_ROOT
+            return h != IntPtr.Zero && GetWindowRect(h, out var r) ? new System.Windows.Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top) : System.Windows.Rect.Empty;
+        }
+
         /// <summary>Process name of the foreground window ("" if unknown).</summary>
         public static string ForegroundProcessName()
         {

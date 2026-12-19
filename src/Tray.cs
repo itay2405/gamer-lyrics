@@ -319,6 +319,8 @@ namespace GamerLyrics
         /// <summary>First start after a self-update.</summary>
         public void JustUpdated()
         {
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\GamerLyrics_is1", true)) // installed with the setup wizard
+                if (k != null) { k.SetValue("DisplayVersion", Program.Version); k.SetValue("DisplayName", "Gamer Lyrics"); }
             Balloon($"Gamer Lyrics updated to {Program.Version}", "Click to see what's new.",
                 () => Process.Start(new ProcessStartInfo($"https://github.com/{Program.Repo}/releases/tag/v{Program.Version}") { UseShellExecute = true }), ToolTipIcon.Info);
         }

@@ -1,7 +1,7 @@
 // Gamer Lyrics — Spicetify extension. https://github.com/itay2405/gamer-lyrics
 // Finds the best lyrics for the current song (word-synced when available), adds romanization and
 // translation, and streams them to the Gamer Lyrics overlay app (GamerLyrics.exe) on this PC.
-const GL_VERSION = "1.1.3";
+const GL_VERSION = "1.2.0";
 
 // ============================================================================
 // Pure helpers (unit-tested in extension/test.js)
@@ -215,15 +215,38 @@ function romanizer(kind) {
     return anyAscii;
   })().catch(e => { delete romanizers[kind]; throw e; }); // allow a retry on the next song
 }
+/**
+ * Gives each word of a romanized line the time of the sung words it comes from. reach[i] = how many letters the first i+1
+ * sung words take up once romanized (spaces don't count), so a reading is never tied to the wrong word.
+ */
+function timeRoman(words, roman, reach) {
+  const size = s => s.replace(/\s/g, "").length;
+  const parts = roman.split(/\s+/).filter(Boolean), total = size(roman), last = reach[reach.length - 1];
+  if (!parts.length || !words?.length || reach.length !== words.length || !last) return null;
+  const ends = [];
+  reach.forEach((n, i) => ends.push(i === words.length - 1 ? total : Math.min(total, Math.max(ends[i - 1] || 0, n * total / last))));
+  const at = (pos, i) => { const lo = ends[i - 1] || 0, w = words[i]; return Math.round(w.t + (w.e - w.t) * (pos - lo) / (ends[i] - lo || 1)); };
+  let pos = 0;
+  return parts.map((x, k) => {
+    const from = pos; pos += size(x);
+    const t = at(from, ends.findIndex(e => e > from + 1e-6)), e = at(pos, ends.findIndex(e => e >= pos - 1e-6));
+    return { t, e: Math.max(e, t + 1), x: k + 1 < parts.length ? x + " " : x };
+  });
+}
 const tidy = s => String(s).replace(/\s+/g, " ").replace(/\s+([,.!?'’)])/g, "$1").replace(/([(])\s+/g, "$1").trim();
 
 async function romanizeSong(song) {
   const kind = scriptKind(song.lines, song.lang);
   if (!kind) return;
-  const r = await romanizer(kind);
-  for (const l of song.lines) {
-    if (!l.roman && NEEDS_ROMAN.test(l.text)) l.roman = tidy(await r(l.text));
-    if (l.bg && !l.bg.roman && NEEDS_ROMAN.test(l.bg.text)) l.bg.roman = tidy(await r(l.bg.text));
+  let loaded;
+  const r = async t => tidy(await (loaded ??= await romanizer(kind))(t)); // the dictionary loads only if a line needs it
+  for (const l of song.lines.flatMap(l => l.bg ? [l, l.bg] : [l])) {
+    if (!NEEDS_ROMAN.test(l.text)) continue;
+    if (!l.roman) l.roman = await r(l.text);
+    if (!l.words || l.romanWords || !l.roman) continue;
+    const reach = [];
+    for (let i = 1; i <= l.words.length; i++) reach.push((await r(joinWords(l.words.slice(0, i)))).replace(/\s/g, "").length);
+    l.romanWords = timeRoman(l.words, l.roman, reach);
   }
 }
 
@@ -262,15 +285,18 @@ async function translateSong(song, target) {
 function fromSpicy(d) {
   const ms = x => Math.round(x * 1000);
   const words = syl => syl.filter(x => x.Text?.trim()).map((x, i, a) => ({ t: ms(x.StartTime), e: ms(x.EndTime), x: x.Text + (x.IsPartOfWord || i === a.length - 1 ? "" : " ") }));
-  const roman = syl => !syl.some(x => x.TransliteratedText) ? "" :
-    tidy(syl.map(x => (x.TransliteratedText ?? x.Text) + ((x.TransliteratedIsPartOfWord ?? x.IsPartOfWord) ? "" : " ")).join(""));
+  const roman = syl => { // Spicy's own pronunciation, syllable by syllable
+    if (!syl.some(x => x.TransliteratedText)) return { roman: "", romanWords: null };
+    const w = words(syl.map(x => ({ ...x, Text: x.TransliteratedText ?? x.Text, IsPartOfWord: x.TransliteratedIsPartOfWord ?? x.IsPartOfWord })));
+    return { roman: tidy(joinWords(w)), romanWords: w };
+  };
   if (d?.Type === "Syllable" && Array.isArray(d.Content)) return d.Content.filter(l => l.Lead?.Syllables?.some(x => x.Text?.trim())).map(l => {
     const w = words(l.Lead.Syllables);
     const bgSyl = (l.Background || []).flatMap(b => b.Syllables || []);
     const bw = bgSyl.length ? words(bgSyl) : null;
     if (bw) { bw[0].x = stripParens(bw[0].x); bw[bw.length - 1].x = stripParens(bw[bw.length - 1].x); }
     return { t: ms(l.Lead.StartTime), e: ms(l.Lead.EndTime), agent: l.OppositeAligned ? "v2" : "v1", text: joinWords(w), words: w,
-      roman: roman(l.Lead.Syllables), trans: "", bg: bw?.length ? { t: bw[0].t, e: bw[bw.length - 1].e, text: joinWords(bw), words: bw, roman: "", trans: "" } : null };
+      ...roman(l.Lead.Syllables), trans: "", bg: bw?.length ? { t: bw[0].t, e: bw[bw.length - 1].e, text: joinWords(bw), words: bw, roman: "", trans: "" } : null };
   });
   if (d?.Type === "Line" && Array.isArray(d.Content)) return finishLineTimes(d.Content.filter(l => l.Text?.trim()).map(l => ({
     t: ms(l.StartTime), e: ms(l.EndTime), agent: l.OppositeAligned ? "v2" : "v1", text: l.Text.trim(), words: null,
@@ -290,7 +316,7 @@ function spicyStatus(g, doc, ageMs) {
   return g ? "terms" : "off";
 }
 
-if (typeof module !== "undefined") module.exports = { spicyStatus, fromSpicy, parseTime, parseXml, parseTtml, parseLrc, finishLineTimes, scriptKind, splitTranslation, pickTranslations, pickLrclib };
+if (typeof module !== "undefined") module.exports = { timeRoman, spicyStatus, fromSpicy, parseTime, parseXml, parseTtml, parseLrc, finishLineTimes, scriptKind, splitTranslation, pickTranslations, pickLrclib };
 else (function gamerLyrics() {
   // Spicetify.Player never initializes when Spotify starts hidden (minimized to tray): read the player itself
   const api = () => window.Spicetify?.Player?.origin || window.Spicetify?.Platform?.PlayerAPI;
@@ -452,7 +478,7 @@ else (function gamerLyrics() {
 
   const payload = () => ({ track: song.uri || "", title: song.title, artist: song.artist, album: song.album, color: song.color, image: song.image,
     source: song.source, timing: song.timing,
-    lines: song.lines.map(l => ({ t: l.t, e: l.e, agent: l.agent, text: l.text, words: l.words, roman: l.roman, trans: l.trans, bg: l.bg })) });
+    lines: song.lines.map(l => ({ t: l.t, e: l.e, agent: l.agent, text: l.text, words: l.words, roman: l.roman, romanWords: l.romanWords, trans: l.trans, bg: l.bg })) });
 
   // Chromium throttles page timers to ~once a minute once Spotify has been hidden (behind a game) for 5 minutes.
   // A worker's timer isn't throttled that way, so it drives the heartbeat; plain setInterval if workers are blocked.

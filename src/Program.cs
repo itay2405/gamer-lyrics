@@ -6,7 +6,7 @@ namespace GamerLyrics
 {
     static class Program
     {
-        public const string Version = "1.1.3";
+        public const string Version = "1.2.0";
         public const string Repo = "itay2405/gamer-lyrics";
         public const int Port = 61337;
 

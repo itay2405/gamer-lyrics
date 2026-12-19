@@ -19,5 +19,11 @@ New-Item -ItemType Directory dist/pkg -Force | Out-Null
 Copy-Item build/app/GamerLyrics.exe, build/app/GamerLyrics.exe.config, extension/gamer-lyrics.js, extension/gamer-lyrics-spicy.js, LICENSE dist/pkg
 Compress-Archive dist/pkg/* dist/GamerLyrics.zip -Force
 Copy-Item install.ps1, uninstall.ps1 dist
+
+# setup wizard (Inno Setup 6: winget install JRSoftware.InnoSetup)
+$iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) { throw "Inno Setup 6 is missing: winget install JRSoftware.InnoSetup" }
+& $iscc /Qp "/DVersion=$((Get-Item build/app/GamerLyrics.exe).VersionInfo.ProductVersion.Split('+')[0])" installer/GamerLyrics.iss
+if ($LASTEXITCODE) { throw "setup build failed" }
 Remove-Item dist/pkg -Recurse
 Get-ChildItem dist | Format-Table Name, Length

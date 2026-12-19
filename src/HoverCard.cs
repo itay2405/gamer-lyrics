@@ -26,7 +26,7 @@ namespace GamerLyrics
         readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         Func<Rect?> iconRect;
         string artUrl;
-        DateTime shownAt;
+        DateTime shownAt, restingSince, quietUntil;
 
         public HoverCard(Overlay overlay, Settings settings)
         {
@@ -61,25 +61,42 @@ namespace GamerLyrics
             };
             Content = card;
             watch.Tick += (a, e) => Watch();
+            SourceInitialized += (a, e) =>
+            {
+                var h = new WindowInteropHelper(this).Handle; // clicks go through the card: it must never block the icon under it
+                Native.SetWindowLong(h, Native.GWL_EXSTYLE, Native.GetWindowLong(h, Native.GWL_EXSTYLE) | Native.WS_EX_TRANSPARENT | Native.WS_EX_LAYERED | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW);
+            };
         }
 
         static TextBlock T(double size, FontWeight w, string color) =>
             new TextBlock { FontSize = size, FontWeight = w, Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)) };
 
-        /// <summary>Show next to the tray icon. rect = the icon in screen pixels (null: around the mouse).</summary>
+        /// <summary>The mouse is on the tray icon: show the card once it rests there. rect = the icon in screen pixels (null: around the mouse).</summary>
         public void Pop(Func<Rect?> rect)
         {
             iconRect = rect;
+            if (IsVisible || watch.IsEnabled || DateTime.Now < quietUntil) return;
+            restingSince = DateTime.Now;
+            watch.Start();
+        }
+
+        void Reveal()
+        {
             Refresh();
-            if (IsVisible) return;
             shownAt = DateTime.Now;
             Opacity = 0; Show(); UpdateLayout();
             Position();
             BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)));
-            watch.Start();
         }
 
+        /// <summary>The icon was clicked or its menu opened: out of the way, and stay away for a moment.</summary>
         public void Dismiss()
+        {
+            quietUntil = DateTime.Now.AddSeconds(1.5);
+            Leave();
+        }
+
+        void Leave()
         {
             watch.Stop();
             if (IsVisible) Hide();
@@ -87,12 +104,12 @@ namespace GamerLyrics
 
         void Watch()
         {
-            Refresh();
             var r = iconRect?.Invoke();
             Native.CursorVisible(out int x, out int y);
-            if (r == null) { if ((DateTime.Now - shownAt).TotalSeconds > 4) Dismiss(); return; }
-            var box = r.Value; box.Inflate(2, 2);
-            if (!box.Contains(new Point(x, y))) Dismiss();
+            if (r is Rect box) { box.Inflate(2, 2); if (!box.Contains(new Point(x, y))) { Leave(); return; } }
+            else if (IsVisible && (DateTime.Now - shownAt).TotalSeconds > 4) { Leave(); return; }
+            if (IsVisible) Refresh();
+            else if ((DateTime.Now - restingSince).TotalMilliseconds >= 400) Reveal();
         }
 
         internal void Refresh()
@@ -146,15 +163,21 @@ namespace GamerLyrics
             var r = iconRect?.Invoke() ?? new Rect(cx - 8, cy - 8, 16, 16);
             var scr = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)r.X, (int)r.Y));
             var wa = scr.WorkingArea; var b = scr.Bounds;
+            var host = Native.WindowRectAt((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2)); // the taskbar, or the "hidden icons" popup
             int pad = (int)(14 * dpi.DpiScaleX) - (int)(6 * dpi.DpiScaleX); // the card's shadow margin, minus a small gap
-            double x = r.X + r.Width / 2 - w / 2.0, y;
-            if (wa.Bottom < b.Bottom) y = wa.Bottom - ht + pad;               // taskbar at the bottom
-            else if (wa.Top > b.Top) y = wa.Top - pad;                         // at the top
-            else y = r.Y - ht + pad;
-            if (wa.Right < b.Right) x = wa.Right - w + pad;                    // taskbar on the right
-            else if (wa.Left > b.Left) x = wa.Left - pad;                      // on the left
-            x = Math.Max(wa.Left, Math.Min(wa.Right - w, x));
+            var (x, y) = Place(r, host, new Rect(wa.X, wa.Y, wa.Width, wa.Height), new Rect(b.X, b.Y, b.Width, b.Height), w, ht, pad);
             Native.SetWindowPos(h, Native.HWND_TOPMOST, (int)x, (int)y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+        }
+
+        /// <summary>Beside whatever holds the icon (taskbar or the hidden-icons popup), never on top of it. All in screen pixels.</summary>
+        internal static (double x, double y) Place(Rect icon, Rect host, Rect wa, Rect screen, double w, double h, double pad)
+        {
+            if (host.IsEmpty || !host.Contains(icon) || host.Height > screen.Height * 0.6 && host.Width > screen.Width * 0.6) host = icon;
+            double x = icon.X + icon.Width / 2 - w / 2, y = Math.Min(host.Top, wa.Bottom) - h + pad;  // above it
+            if (y < wa.Top - pad) y = Math.Max(host.Bottom, wa.Top) - pad;                           // taskbar at the top: below it
+            if (wa.Right < screen.Right && icon.X >= wa.Right) { x = wa.Right - w + pad; y = icon.Y + icon.Height / 2 - h / 2; }  // taskbar on a side
+            else if (wa.Left > screen.Left && icon.Right <= wa.Left) { x = wa.Left - pad; y = icon.Y + icon.Height / 2 - h / 2; }
+            return (Math.Max(wa.Left - pad, Math.Min(wa.Right - w + pad, x)), Math.Max(wa.Top - pad, Math.Min(wa.Bottom - h + pad, y)));
         }
     }
 

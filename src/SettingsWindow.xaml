@@ -92,7 +92,7 @@
                     <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" FontFamily="{Binding}" FontSize="13"/></DataTemplate></ComboBox.ItemTemplate>
                   </ComboBox>
                 </local:Row>
-                <local:Row Title="Size" Hint="Everything else (upcoming lines, translations, song info) scales with this.">
+                <local:Row Title="Size" Hint="As on a 1080p screen. It adapts to yours, and everything else scales with it.">
                   <StackPanel Style="{StaticResource SliderRow}">
                     <Slider Minimum="20" Maximum="120" SmallChange="2" LargeChange="8" Value="{Binding FontSize}"/>
                     <TextBlock Style="{StaticResource Value}" Text="{Binding FontSize, Converter={StaticResource Px}}"/>
@@ -184,7 +184,7 @@
                 <local:Row Title="Height on screen">
                   <Border Style="{StaticResource SegHost}"><StackPanel Orientation="Horizontal">
                     <RadioButton Style="{StaticResource Seg}" GroupName="P" Content="Top" IsChecked="{Binding PosY, Converter={StaticResource Eq}, ConverterParameter=0.12}"/>
-                    <RadioButton Style="{StaticResource Seg}" GroupName="P" Content="Upper" IsChecked="{Binding PosY, Converter={StaticResource Eq}, ConverterParameter=0.3}"/>
+                    <RadioButton Style="{StaticResource Seg}" GroupName="P" Content="Upper" IsChecked="{Binding PosY, Converter={StaticResource Eq}, ConverterParameter=0.34}"/>
                     <RadioButton Style="{StaticResource Seg}" GroupName="P" Content="Middle" IsChecked="{Binding PosY, Converter={StaticResource Eq}, ConverterParameter=0.5}"/>
                     <RadioButton Style="{StaticResource Seg}" GroupName="P" Content="Lower" IsChecked="{Binding PosY, Converter={StaticResource Eq}, ConverterParameter=0.7}"/>
                     <RadioButton Style="{StaticResource Seg}" GroupName="P" Content="Bottom" IsChecked="{Binding PosY, Converter={StaticResource Eq}, ConverterParameter=0.86}"/>

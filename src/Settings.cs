@@ -22,31 +22,31 @@ namespace GamerLyrics
         // ---- position ----
         public string Monitor { get => Get(""); set => Set(value ?? ""); }          // Screen.DeviceName, "" = main display
         public double PosX { get => Get(0.5); set => Set(Clamp(value, 0, 1)); }     // anchor, fraction of the monitor
-        public double PosY { get => Get(0.5); set => Set(Clamp(value, 0, 1)); }
+        public double PosY { get => Get(0.34); set => Set(Clamp(value, 0, 1)); }
         public string Align { get => Get("Center"); set => Set(OneOf(value, "Center", "Left", "Center", "Right")); }
         public double Width { get => Get(0.7); set => Set(Clamp(value, 0.3, 1)); }  // max text width, fraction of the monitor
 
         // ---- text ----
         public string Font { get => Get(DefaultFont); set => Set(string.IsNullOrWhiteSpace(value) ? DefaultFont : value); }
-        public double FontSize { get => Get(46.0); set => Set(Math.Round(Clamp(value, 16, 140))); }
+        public double FontSize { get => Get(DefaultSize); set => Set(Math.Round(Clamp(value, 16, 140))); }
         public string Weight { get => Get("Bold"); set => Set(OneOf(value, "Bold", "Normal", "SemiBold", "Bold", "Black")); }
         public string Color { get => Get("#FFFFFF"); set => Set(ValidColor(value)); }
         public bool AlbumColor { get => Get(false); set => Set(value); }
-        public double Opacity { get => Get(0.3); set => Set(Math.Round(Clamp(value, 0.05, 1), 2)); }
+        public double Opacity { get => Get(0.45); set => Set(Math.Round(Clamp(value, 0.05, 1), 2)); }
 
         // ---- effects (any combination) ----
         public bool Shadow { get => Get(true); set => Set(value); }
-        public double ShadowStrength { get => Get(0.6); set => Set(Math.Round(Clamp(value, 0.1, 1), 2)); }
-        public bool Outline { get => Get(false); set => Set(value); }
-        public double OutlineWidth { get => Get(2.0); set => Set(Math.Round(Clamp(value, 1, 6), 1)); }
-        public bool Glow { get => Get(false); set => Set(value); }
-        public double GlowStrength { get => Get(0.6); set => Set(Math.Round(Clamp(value, 0.1, 1), 2)); }
-        public bool Backdrop { get => Get(false); set => Set(value); }                 // dark panel behind the text
-        public double BackdropOpacity { get => Get(0.45); set => Set(Math.Round(Clamp(value, 0.1, 0.9), 2)); }
+        public double ShadowStrength { get => Get(0.25); set => Set(Math.Round(Clamp(value, 0.1, 1), 2)); }
+        public bool Outline { get => Get(true); set => Set(value); }
+        public double OutlineWidth { get => Get(2.9); set => Set(Math.Round(Clamp(value, 1, 6), 1)); }
+        public bool Glow { get => Get(true); set => Set(value); }
+        public double GlowStrength { get => Get(0.1); set => Set(Math.Round(Clamp(value, 0.1, 1), 2)); }
+        public bool Backdrop { get => Get(true); set => Set(value); }                 // dark panel behind the text
+        public double BackdropOpacity { get => Get(0.1); set => Set(Math.Round(Clamp(value, 0.1, 0.9), 2)); }
 
         // ---- lyrics ----
         public bool Karaoke { get => Get(true); set => Set(value); }                // word-by-word highlight when the lyrics have word timing
-        public double Unsung { get => Get(0.4); set => Set(Math.Round(Clamp(value, 0.1, 0.9), 2)); } // brightness of not-yet-sung words
+        public double Unsung { get => Get(0.9); set => Set(Math.Round(Clamp(value, 0.1, 0.9), 2)); } // brightness of not-yet-sung words
         public bool WordRise { get => Get(true); set => Set(value); }                  // sung words lift slightly
         public bool WordGlow { get => Get(true); set => Set(value); }                  // the word being sung glows
         public bool WordSwell { get => Get(true); set => Set(value); }                 // words grow from 0.95 to a small peak as they're sung
@@ -55,8 +55,8 @@ namespace GamerLyrics
 
         // ---- lines ----
         public int NextLines { get => Get(1); set => Set((int)Clamp(value, 0, 3)); }   // upcoming lines shown under the current one
-        public double NextSize { get => Get(0.95); set => Set(Math.Round(Clamp(value, 0.3, 1), 2)); }      // relative to the lyrics size
-        public double NextOpacity { get => Get(0.5); set => Set(Math.Round(Clamp(value, 0.1, 1), 2)); }
+        public double NextSize { get => Get(0.73); set => Set(Math.Round(Clamp(value, 0.3, 1), 2)); }      // relative to the lyrics size
+        public double NextOpacity { get => Get(0.63); set => Set(Math.Round(Clamp(value, 0.1, 1), 2)); }
         public bool ShowPrevious { get => Get(false); set => Set(value); }
         public double LineSpacing { get => Get(1.0); set => Set(Math.Round(Clamp(value, 0.5, 2.5), 2)); }
         public double ExtraSize { get => Get(0.58); set => Set(Math.Round(Clamp(value, 0.3, 1), 2)); }     // romanization, translation, backing vocals
@@ -66,14 +66,14 @@ namespace GamerLyrics
         public bool HideWhenPaused { get => Get(true); set => Set(value); }
 
         // ---- languages ----
-        public string Romanize { get => Get("off"); set => Set(OneOf(value, "off", "off", "below", "replace")); }
-        public string Translate { get => Get("off"); set => Set(OneOf(value, "off", "off", "below", "replace")); }
-        public string TranslateTo { get => Get(DefaultLanguage()); set => Set(string.IsNullOrWhiteSpace(value) ? DefaultLanguage() : value); }
+        public string Romanize { get => Get("below"); set => Set(OneOf(value, "off", "off", "below", "replace")); }
+        public string Translate { get => Get("below"); set => Set(OneOf(value, "off", "off", "below", "replace")); }
+        public string TranslateTo { get => Get("en"); set => Set(string.IsNullOrWhiteSpace(value) ? "en" : value); }
 
         // ---- song info ----
         public bool ShowTitle { get => Get(true); set => Set(value); }
         public bool ShowArtist { get => Get(true); set => Set(value); }
-        public string SongInfo { get => Get("change"); set => Set(OneOf(value, "change", "change", "always")); }
+        public string SongInfo { get => Get("always"); set => Set(OneOf(value, "always", "change", "always")); }
         public double InfoSize { get => Get(0.4); set => Set(Math.Round(Clamp(value, 0.25, 0.8), 2)); }
 
         // ---- timing ----
@@ -89,10 +89,10 @@ namespace GamerLyrics
         public bool Hotkeys { get => Get(true); set => Set(value); }
         public bool CheckUpdates { get => Get(true); set => Set(value); }
         public bool Welcomed { get => Get(false); set => Set(value); }
-        public int Schema { get => Get(5); set => Set(value); }                    // settings format: 2 = sweep on, 3 = stackable effects, 4 = Spicy look
+        public int Schema { get => Get(6); set => Set(value); }                    // settings format: 2 = sweep on, 3 = stackable effects, 4 = Spicy look, 6 = size relative to the screen
 
         // ---------------------------------------------------------------------------------
-        public static readonly (string name, double y)[] Presets = { ("Top", 0.12), ("Upper", 0.3), ("Center", 0.5), ("Lower", 0.7), ("Bottom", 0.86) };
+        public static readonly (string name, double y)[] Presets = { ("Top", 0.12), ("Upper", 0.34), ("Center", 0.5), ("Lower", 0.7), ("Bottom", 0.86) };
 
         [ScriptIgnore] public string FilePath { get; set; }
         public event PropertyChangedEventHandler PropertyChanged;
@@ -125,11 +125,10 @@ namespace GamerLyrics
         public static readonly string DefaultFont =
             System.Windows.Media.Fonts.SystemFontFamilies.Any(f => f.Source == "Segoe UI Variable Display") ? "Segoe UI Variable Display" : "Segoe UI";
 
-        public static string DefaultLanguage()
-        {
-            var l = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-            return l == "iv" ? "en" : l;
-        }
+        public const double DefaultSize = 46;
+        /// <summary>How much to scale sizes (made for a 1080p screen) so lyrics take up the same share of any screen. Width and height in WPF units, i.e. after Windows' display scaling.</summary>
+        public static double SizeFactor(double width, double height) => Math.Min(height, width * 9 / 16) / 1080;
+        static double MainScreenFactor => SizeFactor(System.Windows.SystemParameters.PrimaryScreenWidth, System.Windows.SystemParameters.PrimaryScreenHeight);
 
         static IEnumerable<System.Reflection.PropertyInfo> Persisted => typeof(Settings).GetProperties()
             .Where(p => p.CanWrite && p.GetIndexParameters().Length == 0 && !p.IsDefined(typeof(ScriptIgnoreAttribute), false));
@@ -169,7 +168,9 @@ namespace GamerLyrics
                     if (s.Weight == "SemiBold") s.Weight = "Bold";
                     if (Math.Abs(s.NextSize - 0.58) < 0.001) s.NextSize = 0.95;
                 }
-                s.Schema = 5;
+                // sizes became relative to the screen in 1.2: one picked by hand keeps looking the same
+                if (!(raw.TryGetValue(nameof(Schema), out sc) && Convert.ToInt32(sc) >= 6) && s.FontSize != DefaultSize) s.FontSize = s.FontSize / MainScreenFactor;
+                s.Schema = 6;
             }
             catch { } // missing or corrupt file -> defaults
             s.loading = false;

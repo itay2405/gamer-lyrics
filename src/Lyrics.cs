@@ -12,7 +12,7 @@ namespace GamerLyrics
     {
         public double t { get; set; } public double e { get; set; }
         public string text { get; set; } = ""; public List<Word> words { get; set; }
-        public string roman { get; set; } = ""; public string trans { get; set; } = "";
+        public string roman { get; set; } = ""; public string trans { get; set; } = ""; public List<Word> romanWords { get; set; }
     }
     public class Line
     {
@@ -20,6 +20,7 @@ namespace GamerLyrics
         public string agent { get; set; } = "v1";
         public string text { get; set; } = ""; public List<Word> words { get; set; }
         public string roman { get; set; } = ""; public string trans { get; set; } = "";
+        public List<Word> romanWords { get; set; }   // pronunciation with the timing of the words it belongs to
         public Bg bg { get; set; }
     }
     public class Song
@@ -61,6 +62,8 @@ namespace GamerLyrics
             {
                 l.text = l.text ?? ""; l.roman = l.roman ?? ""; l.trans = l.trans ?? ""; l.agent = l.agent ?? "v1";
                 if (l.words != null && l.words.Count == 0) l.words = null;
+                if (l.romanWords != null && l.romanWords.Count == 0) l.romanWords = null;
+                if (l.bg?.romanWords != null && l.bg.romanWords.Count == 0) l.bg.romanWords = null;
                 if (l.e <= l.t) l.e = l.t + 3000;
                 if (l.bg != null) { l.bg.text = l.bg.text ?? ""; l.bg.roman = l.bg.roman ?? ""; l.bg.trans = l.bg.trans ?? ""; if (l.bg.text == "") l.bg = null; }
             }

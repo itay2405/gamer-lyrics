@@ -48,6 +48,9 @@ namespace GamerLyrics
         public SettingsWindow(Settings settings, Overlay overlay, Func<System.Threading.Tasks.Task<string>> checkUpdates, Func<bool, System.Threading.Tasks.Task<string>> repair)
         {
             InitializeComponent();
+            var work = SystemParameters.WorkArea; // small laptops: never taller than the screen
+            MinHeight = Math.Min(MinHeight, work.Height); MinWidth = Math.Min(MinWidth, work.Width);
+            Height = Math.Min(Height, work.Height - 16); Width = Math.Min(Width, work.Width - 16);
             s = settings; this.overlay = overlay; this.checkUpdates = checkUpdates; this.repair = repair;
             DataContext = s;
 
